@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How to land a biotech interview | The Microbialist</title>
+  <meta name="description"
+    content="Practical career advice on transitioning from academia to biotech and industry roles, tailoring resumes, prioritizing application quality, and building a portfolio.">
+  <meta name="author" content="Noah Legall">
+  <meta name="theme-color" content="#f6efdf">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <script src="../assets/nav.js" defer></script>
+  <style>
+    /* Design tokens: change these to re-theme the whole page */
+    :root {
+      color-scheme: light;
+      --bg: #f6efdf;
+      --text: #000000;
+      --muted: #5c574c;
+      --line: #e0d8c1;
+      --accent: #2a44ff;
+      --tint: #ece4cf;
+      --font-body: Georgia, "Times New Roman", serif;
+      --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: inherit;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 1.125rem;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 0 1.25rem 5rem;
+    }
+
+    /* Header */
+    header {
+      padding: 0.25rem 0 0;
+    }
+
+    .nav {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: block;
+      padding: 1rem 0;
+      font: 700 1.25rem/1 var(--font-body);
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .tab {
+      display: block;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      padding: 1rem 0;
+      font: 500 0.95rem/1 var(--font-ui);
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .tab:hover {
+      color: var(--text);
+    }
+
+    a:focus-visible,
+    .brand:focus-visible,
+    .tab:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+    }
+
+    /* Article */
+    article {
+      padding-top: 2.5rem;
+    }
+
+    .kicker {
+      display: block;
+      font: 500 0.75rem/1 var(--font-ui);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.6rem;
+    }
+
+    .tagline {
+      margin: 0 0 2rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    h2 {
+      font-size: 1.75rem;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      margin: 3rem 0 1rem;
+    }
+
+    p {
+      margin: 0 0 1.25rem;
+      max-width: 36rem;
+    }
+
+    ul {
+      max-width: 36rem;
+      margin: 0 0 1.25rem;
+      padding-left: 1.4rem;
+    }
+
+    li {
+      margin-bottom: 0.4rem;
+    }
+
+    article a {
+      color: var(--accent);
+      text-underline-offset: 3px;
+    }
+
+    .byline {
+      font: 400 0.9rem/1.4 var(--font-ui);
+      color: var(--muted);
+      padding-bottom: 1.5rem;
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .note {
+      max-width: 36rem;
+      margin: 0 0 1.25rem;
+      padding: 0.25rem 0 0.25rem 1rem;
+      border-left: 2px solid var(--accent);
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .note p {
+      margin: 0;
+    }
+
+    .signoff {
+      margin-top: 2rem;
+    }
+
+    .signoff p {
+      margin: 0 0 0.5rem;
+    }
+
+    /* Subscribe call-to-action */
+    .follow {
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--line);
+    }
+
+    .follow h2 {
+      margin-top: 0;
+    }
+
+    .follow iframe {
+      display: block;
+      width: 100%;
+      max-width: 480px;
+      height: 320px;
+      border: 1px solid var(--line);
+      background: white;
+    }
+
+    footer {
+      margin-top: 4rem;
+      font: 400 0.85rem/1.5 var(--font-ui);
+      color: var(--muted);
+    }
+
+    @media (max-width: 40rem) {
+      h1 {
+        font-size: 2rem;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <nav class="nav" aria-label="Primary">
+        <a class="brand" href="../index.html">The Microbialist</a>
+        <a class="tab" href="../index.html">Articles</a>
+      </nav>
+    </header>
+
+    <main>
+      <article>
+        <span class="kicker">Career Advice · Biotech</span>
+        <h1>How to land a biotech interview</h1>
+        <p class="tagline">Navigating the move from academia to industry with less friction</p>
+        <div class="byline">By Noah Legall</div>
+
+        <p>Given the discourse and questions revolving around whether the job market is cooked / dead or whatever the
+          gen alpha kids are saying these days, there is a bit of confusion over what the best way is to transition from
+          the lifestyle of academia to that first industry job.</p>
+
+        <p>I speak from a place of hard-fought experience. I was able to work for a long time in academia as a PhD
+          researcher and Postdoc fellow. Recently, I just landed a new role as a data scientist after working another job
+          in the biotech space for a few years prior. As many have written before me, and I have personally experienced,
+          breaking into industry was a difficult, oftentimes arduous, process. The sheer toll it takes on your psyche was
+          something that I wasn’t entirely prepared for when I started as well.</p>
+
+        <p>I found my second job hunt less draining than when I started the process 2 years ago. I was guided by a few
+          principles that made my life easier when applying for a role, and I figure that they are useful enough that I
+          want to enter my voice amongst the cacophony of career advice articles. But this one is different! I promise!</p>
+
+        <p>By the end of this quick read, I’m going to provide a few tips that will help you prepare even better for the
+          inevitable challenge of the job hunt. Maybe there will be words of wisdom that you pick up between the tips, as
+          reading typically provides.</p>
+
+        <h2>Acknowledge job hunting is difficult</h2>
+
+        <p>Okay, so you are ready to jump into the ocean and work in biotech/pharma/tech. You are heavily credentialed,
+          fresh off a few papers, some might even say a literal rising star in your research area! The successes you had
+          in academia will surely be transitive to the one, of many, job opportunities you will be flooded with. Right?!?!
+        </p>
+
+        <p>Then you wake from your dream! Well, everything else might be true about the rising star stuff, surely, but I
+          find that the true difficulty with the job hunt starts at the root of the process:</p>
+
+        <div class="note">
+          <p><em>Assuming that finding a job will be easy.</em></p>
+        </div>
+
+        <p>Actually, I found that the people that job hunting took the harshest toll on mentally and physically were the
+          people that had a level of entitlement. These folks had the innate belief that their experience would make their
+          particular exceptionalism stand out from the rest of deserving job seekers. The reality that they eventually find
+          is that even 100% alignment to a job description doesn’t guarantee anything.</p>
+
+        <p>There is no game to be played. No steps to follow to guarantee that you will always get a callback interview.
+          This is not to say there aren’t things that someone can do to increase their chances - there are guiding
+          principles, for sure. However, the idea that there is a smoking gun to finding a job in an already crowded tech
+          space is pretty faulty, and I would be wary of any person hawking that they have a secret to the process.</p>
+
+        <p>However, dear reader, you should not be hard on yourself. This process is going to take time. It is going to
+          take longer than you initially anticipated. It will make you feel like a feeble little worm some days. But find
+          solace in the fact that everyone is legit going through the same struggles and obstacles. Could be a good way to
+          bond with others as well!</p>
+
+        <h2>Make sure the resume is current + aligned</h2>
+
+        <p>For a job application, most of the time your resume is the only thing that a job assessor will use to grade
+          your fit to the job description. Making sure your resume matches the most current accomplishments in your day job
+          as well as the experience is paramount. Doing so will help with hiring managers and job reviewers assessing the
+          holistic aspects of your experience.</p>
+
+        <p>Now that your resume is up to date, the next thing to consider is that your resume matches the job persona you
+          are going for. I wrote about job personas a bit in a previous post, so I won’t wax poetic about it here. In
+          short, the type of job you want to go for might be data scientist or forward deployed engineer. You should
+          create two different resumes for the two different types of roles, since trying to use one resume for the two
+          different types of jobs leads to little optimization for either.</p>
+
+        <p>Actually, let’s hone in on this idea of ‘optimization’ even further. Being able to optimize your experience in
+          the form distilled into a resume to match what is asked in a job description is increasingly more crucial in our
+          day and age. I would argue that recruiters and employers are utilizing A.I. like never before to screen
+          applications. This means that there is no wiggle room for a moment where someone looks at the gap in your resume
+          and says to themselves, “You know what, I think this person can grow into the role!” A concept that most
+          millennials grew up hearing - the idea of ‘transferable skills’ - is pretty much done! The landscape now is
+          cold and unforgiving - if you don’t have the experience, then you should know that an LLM is most likely
+          scanning your application and giving it a score based on the alignment to the skills needed for the job.</p>
+
+        <p>I suggest that once you feel like your resume is good enough, then start creating more specialized resumes based
+          on the class of job you are going for. I did this to find my first job and it helped me to cast a wider net to
+          find a position.</p>
+
+        <h2>Quality, not quantity, of applications</h2>
+
+        <p>There is this idea that applying for a job can be seen as a glorified numbers game - the idea being that for
+          each job, you have a possibility of being called for a next interview, even if it is a small chance. The more
+          applications you apply for, the higher the probability that AT LEAST 1 job will get back to you.</p>
+
+        <p>This idea encourages people to apply to 100+ jobs that do not fit whatsoever purely for the chance they can
+          convert one by just probability alone.</p>
+
+        <p>This might work for some, but I think for the majority of folks, this mentality is a massive drain of time and
+          resources. While the probability point the strategy is buttressed on might kinda make sense, the stronger thing
+          to realize is that in general, applying for a job you are not truly fit for leads to a probability of 0%.</p>
+
+        <p>Basic math then conquers the established laws of probability - 100 applications of 0% will only yield 0%! I’d
+          much rather apply to 10 jobs I have a 5% chance with than 100 where I am not competitive at all. It might be
+          counter-intuitive to say, but I found being highly strategic with a few job applications, rather than flooding
+          the zone with many non-specific applications, helped me to convert more interviews in the long run.</p>
+
+        <p>Why might that be the case? The number of applied jobs, I find, is essentially a vanity metric. It sounds good
+          to say “I apply to 10 jobs every day”. But in reality, the jobs you apply for are more and more not suited to
+          your particular experience. This leads to spending increasing amounts of time away from the 1-2 jobs that you
+          might have had a real shot at in favor of mediocre volume.</p>
+
+        <p>This advice might be a hard take to believe, and I get that. When you are looking for a job, not applying
+          yourself to many jobs seems like you aren’t doing enough. But the point of what I’m saying here is that
+          applications built on quality will always trump applications constructed for sheer volume.</p>
+
+        <h2>Have a portfolio you’d like to show off</h2>
+
+        <p>You might find that where you are now and where you want to be are a bit different. Your experience that you
+          amassed at university or that first job might not fully line up with the type of role persona you are going for.
+        </p>
+
+        <p>An example: In your PhD, let’s say your field was in bioinformatics. For your next role outside of academia,
+          you want to be a quantitative trader. You look at the skillset you possess and that of a quant, and you might
+          think you are not far off, but your resume might not possess the skillset needed to make that transition.</p>
+
+        <p>You identify a gap, but you apply to quant positions anyway. You don’t hear back. I would argue that it is
+          because while your application has a serious gap in experience, others who apply are hitting the qualifications
+          needed. This means that the burden of closing that gap is on you and you alone as the job seeker.</p>
+
+        <p>I don’t want to be prescriptive here, but what has worked for me in the past is the utilization of small
+          projects that explore and eventually narrow the gap in my resume so that I can check off the box that a job
+          persona might have. In our example, the bioinformatic scientist licks their wounds and decides to strengthen
+          their portfolio by creating algorithms to find and manage high performing stocks. It won’t be a quick
+          turnaround time, but slow and sure, the scientist will actually start building things that are transitive to the
+          actual job of being a quant.</p>
+
+        <p>Once the portfolio is created, make sure it is in a format that can be shared and additionally consumed by
+          someone who isn’t technically savvy. Putting code in a GitHub repo is simply not enough. Chances are, as a
+          reader, you are consuming this on Substack - make an article about what you made! Share the tool or algorithm
+          you’ve been working on. Be excited about it!</p>
+
+        <p>The final reason I think one should do this: It shows determination and grit. The fact that you recognize you
+          have a gap, and are willing to work on it to improve your skillset is a strong differentiator between everyone
+          going for the same jobs. I find that some people are not wired to think this way, however. What you see with
+          them is what you get. I will be honest and level with the reader here - I think this is a silly way to go about
+          dealing with misalignment with a job application. I also believe not building in a practice of upskilling for
+          the role that you dream about is a way to protect the ego.</p>
+
+        <p>Don’t be that person.</p>
+
+        <h2>Conclusions</h2>
+
+        <p>Getting that first email that isn’t simply a no-reply is a rush of dopamine that is a great feeling. The
+          journey to getting it is even more rewarding knowing how hard and difficult it is to convert all the
+          applications into a positive signal of employment. But like most things in life, no one tells you how to make
+          the process a little bit easier on yourself. I hope with these tips, you as the reader are more prepared for
+          how to go about applying.</p>
+
+        <p>Happy Hunting!</p>
+
+        <div class="signoff">
+          <p><em>Continuously dividing,</em></p>
+          <p><em>NL</em></p>
+        </div>
+
+        <section class="follow" aria-labelledby="follow-heading">
+          <h2 id="follow-heading">Follow along</h2>
+          <p>Enjoying the article? Subscribe and get a free bioinformatics digest in your inbox at the start of every
+            month. Each issue covers core algorithms, academia and industry career advice, and the latest on LLMs in the
+            field. It costs nothing to join, and it's one of the easiest ways to get a head start on breaking into
+            bioinformatics. <strong>Subscribe below and never miss a post.</strong></p>
+          <iframe src="https://themicrobialist.substack.com/embed" title="Subscribe to The Microbialist" width="480"
+            height="320" frameborder="0" scrolling="no"></iframe>
+        </section>
+      </article>
+    </main>
+
+    <footer>© 2026 Noah Legall. The Microbialist is published on <a href="https://themicrobialist.substack.com/"
+        target="_blank" rel="noopener" style="color:inherit">Substack</a>.</footer>
+  </div>
+</body>
+
+</html>
