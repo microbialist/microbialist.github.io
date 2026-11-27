@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>How to build FREE A.I. Agents using Ollama + LangChain | The Microbialist</title>
+  <meta name="description"
+    content="Set up local, unlimited AI agents in Python using Ollama and LangChain without API keys or usage limits.">
+  <meta name="author" content="Noah Legall">
+  <meta name="theme-color" content="#f6efdf">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <script src="../assets/nav.js" defer></script>
+  <style>
+    /* Design tokens: change these to re-theme the whole page */
+    :root {
+      color-scheme: light;
+      --bg: #f6efdf;
+      --text: #000000;
+      --muted: #5c574c;
+      --line: #e0d8c1;
+      --accent: #2a44ff;
+      --tint: #ece4cf;
+      --code-bg: #fffaf0;
+      --font-body: Georgia, "Times New Roman", serif;
+      --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: inherit;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 1.125rem;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 0 1.25rem 5rem;
+    }
+
+    /* Header */
+    header {
+      padding: 0.25rem 0 0;
+    }
+
+    .nav {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: block;
+      padding: 1rem 0;
+      font: 700 1.25rem/1 var(--font-body);
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .tab {
+      display: block;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      padding: 1rem 0;
+      font: 500 0.95rem/1 var(--font-ui);
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .tab:hover {
+      color: var(--text);
+    }
+
+    a:focus-visible,
+    .brand:focus-visible,
+    .tab:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+    }
+
+    /* Article */
+    article {
+      padding-top: 2.5rem;
+    }
+
+    .kicker {
+      display: block;
+      font: 500 0.75rem/1 var(--font-ui);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.6rem;
+    }
+
+    .tagline {
+      margin: 0 0 2rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    h2 {
+      font-size: 1.75rem;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      margin: 3rem 0 1rem;
+    }
+
+    p {
+      margin: 0 0 1.25rem;
+      max-width: 36rem;
+    }
+
+    ul.checklist {
+      list-style: none;
+      max-width: 36rem;
+      margin: 0 0 1.25rem;
+      padding-left: 0;
+    }
+
+    ul.checklist li {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+      margin-bottom: 0.5rem;
+      font-family: var(--font-ui);
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+
+    ul.checklist input[type="checkbox"] {
+      accent-color: var(--accent);
+      transform: translateY(1px);
+      cursor: pointer;
+    }
+
+    article a {
+      color: var(--accent);
+      text-underline-offset: 3px;
+    }
+
+    .byline {
+      font: 400 0.9rem/1.4 var(--font-ui);
+      color: var(--muted);
+      padding-bottom: 1.5rem;
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .note {
+      max-width: 36rem;
+      margin: 0 0 1.25rem;
+      padding: 0.25rem 0 0.25rem 1rem;
+      border-left: 2px solid var(--accent);
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .note p {
+      margin: 0;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--tint);
+      padding: 0.15em 0.35em;
+      border-radius: 2px;
+    }
+
+    pre {
+      max-width: 42rem;
+      margin: 0 0 1.5rem;
+      padding: 1rem 1.15rem;
+      background: var(--code-bg);
+      border: 1px solid var(--line);
+      border-radius: 2px;
+      overflow-x: auto;
+    }
+
+    pre code {
+      display: block;
+      background: none;
+      padding: 0;
+      font: 400 0.9rem/1.55 var(--font-mono);
+      color: var(--text);
+      white-space: pre;
+    }
+
+    .signoff {
+      margin-top: 2rem;
+    }
+
+    .signoff p {
+      margin: 0 0 0.5rem;
+    }
+
+    /* Subscribe call-to-action */
+    .follow {
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--line);
+    }
+
+    .follow h2 {
+      margin-top: 0;
+    }
+
+    .follow iframe {
+      display: block;
+      width: 100%;
+      max-width: 480px;
+      height: 320px;
+      border: 1px solid var(--line);
+      background: white;
+    }
+
+    footer {
+      margin-top: 4rem;
+      font: 400 0.85rem/1.5 var(--font-ui);
+      color: var(--muted);
+    }
+
+    @media (max-width: 40rem) {
+      h1 {
+        font-size: 2rem;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <nav class="nav" aria-label="Primary">
+        <a class="brand" href="../index.html">The Microbialist</a>
+        <a class="tab" href="../index.html">Articles</a>
+      </nav>
+    </header>
+
+    <main>
+      <article>
+        <span class="kicker">Local AI · Python</span>
+        <h1>How to build FREE A.I. Agents using Ollama + LangChain</h1>
+        <p class="tagline">Run local models in Python without API keys or usage caps</p>
+        <div class="byline">By Noah Legall</div>
+
+        <h2>Before you start</h2>
+        <ul class="checklist">
+          <li><input type="checkbox" aria-label="Python 3.9+ installed"> <span><strong>Python 3.9+</strong> installed (check with <code>python --version</code>)</span></li>
+          <li><input type="checkbox" aria-label="A virtual environment set up"> <span><strong>A virtual environment</strong> set up (optional but recommended)</span></li>
+          <li><input type="checkbox" aria-label="Ollama installed and running"> <span><strong>Ollama</strong> installed and running (download from ollama.com)</span></li>
+          <li><input type="checkbox" aria-label="8 GB+ of RAM"> <span><strong>8 GB+ of RAM</strong> (16 GB for larger models)</span></li>
+          <li><input type="checkbox" aria-label="A few GB of free disk space for each model"> <span><strong>A few GB of free disk space</strong> for each model</span></li>
+          <li><input type="checkbox" aria-label="An internet connection for the initial downloads"> <span><strong>An internet connection</strong> for the initial downloads</span></li>
+          <li><input type="checkbox" aria-label="A terminal you're comfortable running commands in"> <span><strong>A terminal</strong> you're comfortable running commands in</span></li>
+          <li><input type="checkbox" aria-label="Basic Python knowledge"> <span><strong>Basic Python knowledge</strong> (functions, imports, running a script)</span></li>
+        </ul>
+
+        <div class="note">
+          <p><em>No API key or account required. Once everything is downloaded, it all runs locally.</em></p>
+        </div>
+
+        <h2>Introduction</h2>
+
+        <p>The frontier models created by flagship companies like Anthropic, OpenAI, or Google are very impressive -
+          astoundingly so. But for unlimited use, we’ve all been in the situation where we are deep in a chat session and
+          then you get hit with the ‘usage expired until….’ message. What a complete mood killer!</p>
+
+        <p>What if you could use LLMs in an unlimited way? Even better, what if you could unleash yourself from the
+          confines of the chatbot interface? In this article, we will guide you through the process of setting up agents
+          in your computer, that could even be utilized in your programs to create specific agents!</p>
+
+        <p>I’m positive there are many ways to create your own agents, but today we will discuss the stack that works
+          best for a cash strapped science blogger such as myself - Ollama and LangChain to build agents directly using
+          python.</p>
+
+        <h2>Download Ollama</h2>
+
+        <p>Ollama is like a repository of open-weight LLM models that a user can download onto their computer and then
+          interact with. There are many options available to the user, but they vary in terms of the scale of tasks they
+          tackle. The frontier models when you interact with them have multi-modal capabilities where the user can upload
+          photo, video, and textual input. When it comes to the models you can find in Ollama, their capabilities are
+          typically segmented. You might be able to use one model specifically for video processing and then another for
+          code generation. You simply have to research which model might be best based on your use case</p>
+
+        <p>Below is an example command of a model to download locally and eventually run. Be aware that depending on
+          hardware of the computer, your models might work better or worse. I would say generally, if you are coding on a
+          MacBook that the models run reasonably well. If not a MacBook, you might need a computer with a reasonably
+          modern GPU.</p>
+
+        <pre><code class="language-bash">ollama pull llama3.2</code></pre>
+
+        <h2>Download LangChain</h2>
+
+        <p>LangChain is a package or code library that makes it simple to connect models locally to your python scripts
+          for automation tasks. The package acts as a model harness - a piece of software that provisions the necessary
+          resources for that model to complete its task. It’s incredibly simple to download and get started with, you just
+          need to make sure that you have a reliable way to code using python.</p>
+
+        <pre><code class="language-bash">pip install -qU langchain-ollama</code></pre>
+
+        <p>If you have API access to the frontier model, you can set up LangChain to draw from the API by supplying it
+          with a secret key (make sure to not load it into github though!). For dipping your toes into agentic coding
+          without spending anything, LangChain also provides a way to interact with locally downloaded Ollama derived
+          LLMs. Let’s see how we can utilize the open weight model llama3.2</p>
+
+        <h2>Your first agent</h2>
+
+        <p>Now that your computer should have both the necessary components to run an agent, here is an example script
+          that you can run using python to get the power of an LLM directly in your computer. Copy and paste this into
+          your own file to try it out and run locally:</p>
+
+        <pre><code class="language-python">"""
+Minimal example: using a local Ollama model with LangChain.
+"""
+
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_ollama import ChatOllama
+
+# 1. Create the model. Change `model` to any model you've pulled with `ollama pull`.
+llm = ChatOllama(
+    model="llama3.2",
+    temperature=0.3,
+    # base_url="http://localhost:11434",  # only needed if Ollama runs elsewhere
+)
+
+# 2. Simple direct call
+response = llm.invoke("In one sentence, what is LangChain?")
+print("Direct call:\n", response.content, "\n")
+
+# 3. Build a chain: prompt -&gt; model -&gt; output parser (LCEL syntax)
+prompt = ChatPromptTemplate.from_messages(
+    [
+        ("system", "You are a concise technical writer who explains concepts to {audience}."),
+        ("human", "Explain {topic} in three sentences."),
+    ]
+)
+
+chain = prompt | llm | StrOutputParser()
+
+result = chain.invoke({"audience": "beginner Python developers", "topic": "vector databases"})
+print("Chain result:\n", result, "\n")</code></pre>
+
+        <p>You could just take the code above and run with it, but for the curious I wanted to highlight some key things
+          in the script:</p>
+
+        <pre><code class="language-python"># 1. Create the model. Change `model` to any model you've pulled with `ollama pull`.
+llm = ChatOllama(
+    model="llama3.2",
+    temperature=0.3,
+    # base_url="http://localhost:11434",  # only needed if Ollama runs elsewhere
+)</code></pre>
+
+        <p>This is where we select the local model and set key parameters for how we want the model to behave. For
+          instance, temperature here represent how dynamic the output should be. A higher temperature leads to the model
+          output giving different answers even if the user uses the same prompt.</p>
+
+        <pre><code class="language-python"># 2. Simple direct call
+response = llm.invoke("In one sentence, what is LangChain?")
+print("Direct call:\n", response.content, "\n")</code></pre>
+
+        <p>For a simple question/answer setup, LangChain provides a quick way to get feedback quickly.</p>
+
+        <pre><code class="language-python"># 3. Build a chain: prompt -&gt; model -&gt; output parser (LCEL syntax)
+prompt = ChatPromptTemplate.from_messages(
+    [
+        ("system", "You are a concise technical writer who explains concepts to {audience}."),
+        ("human", "Explain {topic} in three sentences."),
+    ]
+)
+
+chain = prompt | llm | StrOutputParser()
+
+result = chain.invoke({"audience": "beginner Python developers", "topic": "vector databases"})
+print("Chain result:\n", result, "\n")</code></pre>
+
+        <p>More complex queries of the local model can also be supported. In the prompt object here, we can give special
+          instructions of the model on how to respond to questions that can be asked (i.e. the ‘system’ and ‘human’
+          context).</p>
+
+        <h2>Conclusion</h2>
+
+        <p>As we head into 2027, the ability to work effectively with agentic coding tools is becoming a core skill for
+          scientists and AI enthusiasts alike. In my own experience, knowing how to augment your coding is an accelerant
+          for both projects and learning: I was able to conduct ML research and build working tools using little more
+          than Ollama and LangChain. Learning to steer this technology toward your own use case will be one of the
+          defining skills of the coming decade. Start with Ollama and LangChain, build something small this week, and let
+          this article be your first step.</p>
+
+        <div class="signoff">
+          <p><em>Continuously Dividing,</em></p>
+          <p><em>NL</em></p>
+        </div>
+
+        <section class="follow" aria-labelledby="follow-heading">
+          <h2 id="follow-heading">Follow along</h2>
+          <p>Enjoying the article? Subscribe and get a free bioinformatics digest in your inbox at the start of every
+            month. Each issue covers core algorithms, academia and industry career advice, and the latest on LLMs in the
+            field. It costs nothing to join, and it's one of the easiest ways to get a head start on breaking into
+            bioinformatics. <strong>Subscribe below and never miss a post.</strong></p>
+          <iframe src="https://themicrobialist.substack.com/embed" title="Subscribe to The Microbialist" width="480"
+            height="320" frameborder="0" scrolling="no"></iframe>
+        </section>
+      </article>
+    </main>
+
+    <footer>© 2026 Noah Legall. The Microbialist is published on <a href="https://themicrobialist.substack.com/"
+        target="_blank" rel="noopener" style="color:inherit">Substack</a>.</footer>
+  </div>
+</body>
+
+</html>
