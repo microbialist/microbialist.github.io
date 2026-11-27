@@ -1,5 +1,12 @@
 [
   {
+    "file": "genome_assembly.html",
+    "title": "Assembling Genomes from Nothing: De Novo Assembly and De Bruijn Graphs",
+    "summary": "How do you reconstruct a genome with no reference? Explore overlapping reads, superstrings, k-mers and De Bruijn graphs in this guide to de novo genome assembly.",
+    "tag": "Interactive · D3",
+    "date": "2026-11-25"
+  },
+  {
     "file": "read-mapping.html",
     "title": "Read Mapping Explained: An Interactive Guide to SNP Calling",
     "summary": "Drag and drop sequencing reads onto a reference genome to see how read mapping works, how SNPs differ from sequencing errors, and why repeats and read length matter.",
