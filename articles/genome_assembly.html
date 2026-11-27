@@ -1,0 +1,3404 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Assembling Genomes from Nothing: De Novo Assembly and De Bruijn Graphs | The Microbialist</title>
+  <meta name="description"
+    content="How do you reconstruct a genome with no reference? Explore overlapping reads, superstrings, k-mers and De Bruijn graphs in this guide to de novo genome assembly.">
+  <meta name="author" content="Noah Legall">
+  <meta name="theme-color" content="#f6efdf">
+  <meta name="tag" content="Interactive · D3">
+  <meta name="date" content="2026-11-25">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="../assets/nav.js" defer></script>
+  <style>
+    /* Design tokens: change these to re-theme the whole page */
+    :root {
+      color-scheme: light;
+      --bg: #f6efdf;
+      --text: #000000;
+      --muted: #5c574c;
+      --line: #e0d8c1;
+      --accent: #2a44ff;
+      --tint: #ece4cf;
+      --font-body: Georgia, "Times New Roman", serif;
+      --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: inherit;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 1.125rem;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 0 1.25rem 5rem;
+    }
+
+    /* Header */
+    header {
+      padding: 0.25rem 0 0;
+    }
+
+    .nav {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      gap: 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: block;
+      padding: 1rem 0;
+      font: 700 1.25rem/1 var(--font-body);
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .tab {
+      display: block;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      padding: 1rem 0;
+      font: 500 0.95rem/1 var(--font-ui);
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .tab:hover {
+      color: var(--text);
+    }
+
+    a:focus-visible,
+    .brand:focus-visible,
+    .tab:focus-visible,
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+    }
+
+    /* Article */
+    article {
+      padding-top: 2.5rem;
+    }
+
+    .kicker {
+      display: block;
+      font: 500 0.75rem/1 var(--font-ui);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.6rem;
+    }
+
+    .tagline {
+      margin: 0 0 2rem;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    h2 {
+      font-size: 1.75rem;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      margin: 3rem 0 1rem;
+    }
+
+    p {
+      margin: 0 0 1.25rem;
+      max-width: 36rem;
+    }
+
+    ul {
+      max-width: 36rem;
+      margin: 0 0 1.25rem;
+      padding-left: 1.4rem;
+    }
+
+    li {
+      margin-bottom: 0.4rem;
+    }
+
+    article a {
+      color: var(--accent);
+      text-underline-offset: 3px;
+    }
+
+    .byline {
+      font: 400 0.9rem/1.4 var(--font-ui);
+      color: var(--muted);
+      padding-bottom: 1.5rem;
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .note {
+      max-width: 36rem;
+      margin: 0 0 1.25rem;
+      padding: 0.25rem 0 0.25rem 1rem;
+      border-left: 2px solid var(--accent);
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .note p {
+      margin: 0;
+    }
+
+    .signoff {
+      margin-top: 2rem;
+    }
+
+    .signoff p {
+      margin: 0 0 0.5rem;
+    }
+
+    /* Interactive widgets: let them break out of the text column */
+    .rm-widget {
+      width: min(64rem, calc(100vw - 2.5rem));
+      position: relative;
+      left: 50%;
+      transform: translateX(-50%);
+      margin: 2rem 0 2.5rem;
+      --panel: var(--tint);
+      --ink: var(--text);
+      --read: #fffaf0;
+      --read-edge: #b9ad8c;
+      --mismatch: #c4204f;
+      --band: rgba(42, 68, 255, .09);
+      --snp: #7c3aed;
+      --snp-ink: #ffffff;
+      --rep: #d4690f;
+      --A: var(--text);
+      --C: var(--text);
+      --G: var(--text);
+      --T: var(--text);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .rm-widget .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .rm-widget button {
+      display: inline-block;
+      font: 500 0.9rem/1 var(--font-ui);
+      letter-spacing: 0.01em;
+      color: var(--bg);
+      background: var(--text);
+      border: 1px solid var(--text);
+      padding: 0.7rem 1.1rem;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    .rm-widget button:hover {
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .rm-widget button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .rm-widget button.secondary {
+      background: transparent;
+      color: var(--text);
+    }
+
+    .rm-widget button.secondary:hover {
+      background: var(--tint);
+    }
+
+    .rm-widget .stage {
+      overflow-x: auto;
+      border: 0;
+      background: transparent;
+      padding: 6px 4px 2px;
+    }
+
+    .rm-widget svg {
+      display: block;
+      width: 100%;
+      min-width: 760px;
+      height: auto;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .rm-widget svg text {
+      font-family: "IBM Plex Mono", "JetBrains Mono", "Fira Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    .rm-widget .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+      font-size: .8rem;
+      color: var(--muted);
+      margin: 10px 0 0;
+    }
+
+    .rm-widget .legend i {
+      display: inline-block;
+      width: 14px;
+      height: 12px;
+      border-radius: 2px;
+      vertical-align: -1px;
+      margin-right: 5px;
+    }
+
+    /* Placeholder frame for interactives that have not been built yet.
+       Replace each .rm-widget.placeholder block with the real widget. */
+    .rm-widget.placeholder .stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 12rem;
+      border: 1px dashed var(--read-edge);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--panel) 50%, transparent);
+      color: var(--muted);
+      text-align: center;
+      padding: 1.5rem;
+    }
+
+
+    /* Embedded interactives: each widget lives in its own frame so its CSS and IDs stay isolated */
+    .rm-widget.embed iframe {
+      display: block;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color-scheme: light;
+    }
+
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    /* Subscribe call-to-action */
+    .follow {
+      margin-top: 3rem;
+      padding-top: 2rem;
+      border-top: 1px solid var(--line);
+    }
+
+    .follow h2 {
+      margin-top: 0;
+    }
+
+    .follow iframe {
+      display: block;
+      width: 100%;
+      max-width: 480px;
+      height: 320px;
+      border: 1px solid #EEE;
+      background: white;
+    }
+
+    footer {
+      margin-top: 4rem;
+      font: 400 0.85rem/1.5 var(--font-ui);
+      color: var(--muted);
+    }
+
+    @media (max-width: 40rem) {
+      h1 {
+        font-size: 2rem;
+      }
+    }
+  </style>
+  <link rel="canonical" href="https://microbialist.github.io/articles/genome_assembly.html">
+  <meta property="og:url" content="https://microbialist.github.io/articles/genome_assembly.html">
+
+  <!-- TODO: once you have a 1200x630 preview image, uncomment these and add "image" to the JSON-LD below.
+  <meta property="og:image" content="https://microbialist.github.io/assets/genome-assembly-og.png">
+  <meta name="twitter:image" content="https://microbialist.github.io/assets/genome-assembly-og.png">
+  -->
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="The Microbialist">
+  <meta property="og:title" content="Assembling Genomes from Nothing: De Novo Assembly and De Bruijn Graphs">
+  <meta property="og:description"
+    content="How do you reconstruct a genome with no reference? Explore overlaps, k-mers and De Bruijn graphs.">
+  <meta property="article:published_time" content="2026-11-25">
+  <meta property="article:author" content="Noah Legall">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Assembling Genomes from Nothing: De Novo Assembly and De Bruijn Graphs">
+  <meta name="twitter:description"
+    content="How do you reconstruct a genome with no reference? Explore overlaps, k-mers and De Bruijn graphs.">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": "Assembling Genomes from Nothing: Bioinformatic Pipelines Explained",
+    "description": "How sequencing reads can be assembled into a genome without a reference, using superstrings, k-mers and De Bruijn graphs.",
+    "author": { "@type": "Person", "name": "Noah Legall" },
+    "datePublished": "2026-11-25",
+    "publisher": { "@type": "Organization", "name": "The Microbialist" },
+    "mainEntityOfPage": "https://microbialist.github.io/articles/genome_assembly.html"
+  }
+  </script>
+</head>
+
+<body>
+  <div class="wrap">
+    <main>
+      <article>
+        <span class="kicker">Interactive · D3</span>
+        <h1>Assembling Genomes from Nothing</h1>
+        <p class="tagline">Bioinformatic Pipelines Explained</p>
+        <div class="byline">By Noah Legall</div>
+
+        <noscript><p><em>The interactive demos in this article need JavaScript. The explanations below still read on
+              their own.</em></p></noscript>
+
+        <p>Science is about discovery, and that means going places and finding things that have never been discovered
+          before. Knowledge work at the frontier is already difficult, but being able to identify new things in an
+          environment of uncertainty is a tall order. New bacterial and viral species are continuously being found in
+          ponds, soil, and skin, to name a few places. Additionally, sometimes there could be symbionts that grow on the
+          periphery of certain species that we would want to learn more about. How does one even go about deciphering
+          what these undiscovered microbes look like or, from a genomics perspective, what these organisms even do?</p>
+
+        <p>In a <a href="read-mapping.html">previous post</a>, we learned the actual processes of applying sequencing
+          reads to reconstruct the genomes of known microbes through the process of read mapping to a reference genome.
+          One caveat about this approach is that you need a reliable reference to buttress read mapping to begin with.
+          Easy to do if you are analyzing <em>E. coli</em>, harder to do for bacteria that have never been seen before.
+          This lack of a reference genome, however, doesn’t eliminate the need to reconstruct other, hidden types of
+          species from samples of interest or to learn what their genomic architecture looks like. Let’s consider an
+          example of relying solely on a reference genome for analysis of a sample:</p>
+
+        <!-- WIDGET: unmapped_reads_example (source: unmapped_reads_hidden_genome.html) -->
+        <div class="rm-widget embed" id="widget-unmapped_reads_example">
+          <iframe title="Interactive: map reads to a reference and see which reads do not map" loading="lazy" scrolling="no"
+            style="height:760px" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;Read mapping&lt;/title&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;script src=&quot;https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js&quot;&gt;&lt;/script&gt;
+&lt;style&gt;
+  /* Design tokens from The Microbialist style guide */
+  :root {
+    color-scheme: light;
+    --bg: #f6efdf;        /* creamy parchment */
+    --text: #000000;
+    --muted: #5c574c;
+    --line: #e0d8c1;
+    --accent: #2a44ff;    /* royal blue: reserved here for reads that do not map */
+    --tint: #ece4cf;
+    --font-body: Georgia, &quot;Times New Roman&quot;, serif;
+    --font-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif;
+
+    --ink: var(--text);
+    --panel: var(--tint);
+    --read: #fffaf0;
+    --read-edge: #bfb391;
+    --mismatch: #c2255c;
+    --band: rgba(0, 0, 0, .06);
+    /* Base colors avoid blue so the accent only ever means &quot;does not map&quot; */
+    --A: #2d7a4f; --C: #a8530f; --G: #6b4c9a; --T: #1f7a7a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body); font-size: 1.125rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    padding: 1.25rem;
+  }
+  .widget { max-width: 1040px; margin: 0 auto; }
+  .stage { overflow-x: auto; border: 1px solid var(--line); border-radius: 2px; padding: 6px 4px 2px; }
+  svg { display: block; width: 100%; min-width: 760px; height: auto; user-select: none; -webkit-user-select: none; }
+  svg text { font-family: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace; }
+  svg text.ui { font-family: var(--font-ui); }
+  g.read.dragging { filter: drop-shadow(0 5px 7px rgba(0, 0, 0, .22)); }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin: 0 0 1rem; }
+  .controls button {
+    font: 500 .9rem/1 var(--font-ui); letter-spacing: .01em;
+    padding: .8rem 1.25rem; border-radius: 2px;
+    border: 1px solid var(--text); background: transparent; color: var(--text); cursor: pointer;
+  }
+  .controls button:hover { background: var(--tint); }
+  .controls button.primary { background: var(--text); color: var(--bg); }
+  .controls button.primary:hover { background: var(--bg); color: var(--text); }
+  .controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .status { flex: 1 1 260px; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); }
+  .status:empty { display: none; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: .75rem 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+&lt;/style&gt;
+&lt;style&gt;html,body{margin:0}body{padding:.25rem 0 .5rem !important;overflow:hidden}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;widget&quot;&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;button id=&quot;btn-auto&quot; class=&quot;primary&quot; type=&quot;button&quot;&gt;Auto-map reads&lt;/button&gt;
+    &lt;button id=&quot;btn-check&quot; type=&quot;button&quot;&gt;Check reads&lt;/button&gt;
+    &lt;button id=&quot;btn-reset&quot; type=&quot;button&quot;&gt;Reset&lt;/button&gt;
+    &lt;span class=&quot;status&quot; id=&quot;status&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;stage&quot;&gt;&lt;svg id=&quot;chart&quot; role=&quot;img&quot; aria-label=&quot;Reference sequence with a lane for placing reads and a tray of unplaced reads, some of which do not come from the reference&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+
+  &lt;div class=&quot;legend&quot;&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--read);border:1px solid var(--read-edge)&quot;&gt;&lt;/i&gt;Matching base&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--mismatch)&quot;&gt;&lt;/i&gt;Mismatch&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--accent)&quot;&gt;&lt;/i&gt;Does not map to the reference&lt;/span&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  // ---------- Constants and layout ----------
+  const REF_LEN = 60, READ_LEN = 14;
+  const N_REF_READS = 16, N_FOREIGN = 8, N_READS = N_REF_READS + N_FOREIGN;
+  const HIDDEN_LEN = 90;
+  const MAP_MAX_MM = 3;          // a read &quot;maps&quot; if its best placement has at most this many mismatches
+  const FOREIGN_MIN_MM = 6;      // hidden-genome reads are chosen so their best placement is at least this bad
+  const CELL = 17, M = 20, W = M * 2 + REF_LEN * CELL;
+  const REF_Y = 24, REF_H = 24;
+  const LANE_TOP = REF_Y + 42, ROW_H = 24, LANE_ROWS = 8, LANE_BOTTOM = LANE_TOP + LANE_ROWS * ROW_H;
+  const TRAY_LABEL_Y = LANE_BOTTOM + 24, TRAY_TOP = TRAY_LABEL_Y + 12;
+  const TRAY_COLS = 4, SLOT_W = 252, TRAY_ROW_H = 30, TRAY_ROWS = Math.ceil(N_READS / TRAY_COLS);
+  const H = TRAY_TOP + TRAY_ROWS * TRAY_ROW_H + 8;
+  const DOCK_ZONE = LANE_TOP + 72;       // dragging above this y docks the read under the reference
+
+  const reduce = window.matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;).matches;
+  const clamp = (v, lo, hi) =&gt; Math.max(lo, Math.min(hi, v));
+
+  // ---------- Reference (random, with no repeated 9-mers) ----------
+  function lcg(seed) { return () =&gt; (seed = (seed * 1664525 + 1013904223) &gt;&gt;&gt; 0) / 4294967296; }
+  function randomSeq(r, n) {
+    const bases = &quot;ACGT&quot;;
+    return Array.from({ length: n }, () =&gt; bases[Math.floor(r() * 4)]).join(&quot;&quot;);
+  }
+  function buildReference() {
+    for (let seed = 11; ; seed++) {
+      const s = randomSeq(lcg(seed), REF_LEN);
+      const seen = new Set();
+      let dup = false;
+      for (let i = 0; i + 9 &lt;= REF_LEN; i++) {
+        const k = s.slice(i, i + 9);
+        if (seen.has(k)) { dup = true; break; }
+        seen.add(k);
+      }
+      if (!dup) return s;
+    }
+  }
+  const REF = buildReference();
+
+  const mmList = (seq, col) =&gt; {
+    const out = [];
+    for (let i = 0; i &lt; seq.length; i++) if (seq[i] !== REF[col + i]) out.push(i);
+    return out;
+  };
+  const mmText = n =&gt; n === 0 ? &quot;no mismatches&quot; : n === 1 ? &quot;1 mismatch&quot; : `${n} mismatches`;
+
+  // Best ungapped placement of a read on the reference
+  function bestFit(seq) {
+    let best = { col: 0, mm: Infinity };
+    for (let c = 0; c + seq.length &lt;= REF_LEN; c++) {
+      const mm = mmList(seq, c).length;
+      if (mm &lt; best.mm) best = { col: c, mm };
+    }
+    return best;
+  }
+
+  // ---------- Hidden genome (never shown; reads from it do not belong to the reference) ----------
+  function buildHidden() {
+    for (let seed = 7001; ; seed++) {
+      const seq = randomSeq(lcg(seed), HIDDEN_LEN);
+      const starts = d3.range(HIDDEN_LEN - READ_LEN + 1)
+        .filter(s =&gt; bestFit(seq.slice(s, s + READ_LEN)).mm &gt;= FOREIGN_MIN_MM);
+      if (starts.length &gt;= N_FOREIGN * 3) return { seq, starts };
+    }
+  }
+  const HIDDEN = buildHidden();
+
+  // ---------- State ----------
+  const state = { reads: [], dragging: false };
+
+  // ---------- Reads ----------
+  // Pick reference start positions whose reads can all be stacked in the lane
+  function fitsLane(starts) {
+    const ends = [];
+    for (const c of [...starts].sort((a, b) =&gt; a - b)) {
+      let r = ends.findIndex(e =&gt; c &gt;= e);
+      if (r &lt; 0) { if (ends.length &gt;= LANE_ROWS) return false; r = ends.length; ends.push(0); }
+      ends[r] = c + READ_LEN + 1;
+    }
+    return true;
+  }
+  function pickRefStarts() {
+    for (;;) {
+      const starts = d3.shuffle(d3.range(REF_LEN - READ_LEN + 1)).slice(0, N_REF_READS);
+      if (fitsLane(starts)) return starts;
+    }
+  }
+
+  function simulateReads() {
+    const fromRef = pickRefStarts().map(s =&gt; REF.slice(s, s + READ_LEN));
+    const fromHidden = d3.shuffle(HIDDEN.starts.slice()).slice(0, N_FOREIGN)
+      .map(s =&gt; HIDDEN.seq.slice(s, s + READ_LEN));
+    // Shuffled together so the tray gives no hint about which reads belong
+    return d3.shuffle(fromRef.concat(fromHidden)).map((seq, i) =&gt; ({
+      id: i + 1, seq, fit: bestFit(seq),
+      status: &quot;tray&quot;, col: null, row: null, x: 0, y: 0, flagged: false
+    }));
+  }
+
+  // ---------- SVG scaffold ----------
+  const svg = d3.select(&quot;#chart&quot;).attr(&quot;viewBox&quot;, `0 0 ${W} ${H}`);
+
+  svg.append(&quot;rect&quot;).attr(&quot;x&quot;, M - 8).attr(&quot;y&quot;, REF_Y + REF_H + 6)
+    .attr(&quot;width&quot;, REF_LEN * CELL + 16).attr(&quot;height&quot;, LANE_BOTTOM - (REF_Y + REF_H + 6) + 4)
+    .attr(&quot;rx&quot;, 2).attr(&quot;fill&quot;, &quot;var(--panel)&quot;).attr(&quot;opacity&quot;, .5)
+    .attr(&quot;stroke&quot;, &quot;var(--line)&quot;).attr(&quot;stroke-dasharray&quot;, &quot;5 4&quot;);
+
+  const bandRect = svg.append(&quot;rect&quot;).attr(&quot;y&quot;, REF_Y - 2).attr(&quot;height&quot;, LANE_BOTTOM - REF_Y + 2)
+    .attr(&quot;rx&quot;, 2).attr(&quot;fill&quot;, &quot;var(--band)&quot;).style(&quot;opacity&quot;, 0).style(&quot;pointer-events&quot;, &quot;none&quot;);
+
+  const staticLayer = svg.append(&quot;g&quot;);
+  const ladderLayer = svg.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const readLayer = svg.append(&quot;g&quot;);
+
+  // Static content: reference, ruler, labels
+  staticLayer.selectAll(&quot;text.ref&quot;).data(REF.split(&quot;&quot;)).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;ref&quot;)
+    .attr(&quot;x&quot;, (d, i) =&gt; M + i * CELL + CELL / 2).attr(&quot;y&quot;, REF_Y + 17)
+    .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 15).attr(&quot;font-weight&quot;, 700)
+    .attr(&quot;fill&quot;, d =&gt; `var(--${d})`).text(d =&gt; d);
+  const ticks = d3.range(0, REF_LEN, 10);
+  staticLayer.selectAll(&quot;line.tick&quot;).data(ticks).join(&quot;line&quot;).attr(&quot;class&quot;, &quot;tick&quot;)
+    .attr(&quot;x1&quot;, d =&gt; M + d * CELL).attr(&quot;x2&quot;, d =&gt; M + d * CELL)
+    .attr(&quot;y1&quot;, REF_Y - 5).attr(&quot;y2&quot;, REF_Y - 1).attr(&quot;stroke&quot;, &quot;var(--muted)&quot;);
+  staticLayer.selectAll(&quot;text.pos&quot;).data(ticks).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;pos ui&quot;)
+    .attr(&quot;x&quot;, d =&gt; M + d * CELL + 2).attr(&quot;y&quot;, REF_Y - 8).attr(&quot;font-size&quot;, 9)
+    .attr(&quot;fill&quot;, &quot;var(--muted)&quot;).text(d =&gt; d + 1);
+  staticLayer.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, TRAY_LABEL_Y).attr(&quot;font-size&quot;, 11)
+    .attr(&quot;fill&quot;, &quot;var(--muted)&quot;).text(&quot;Unplaced reads: drag one onto the reference&quot;);
+  const emptyHint = staticLayer.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, W / 2).attr(&quot;y&quot;, LANE_TOP + 70)
+    .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).attr(&quot;fill&quot;, &quot;var(--muted)&quot;)
+    .text(&quot;Drop reads here, under the columns they should cover&quot;);
+
+  // ---------- Read elements ----------
+  const slotXY = i =&gt; ({ x: M + (i % TRAY_COLS) * SLOT_W, y: TRAY_TOP + Math.floor(i / TRAY_COLS) * TRAY_ROW_H });
+
+  function buildReads() {
+    readLayer.selectAll(&quot;*&quot;).remove();
+    state.reads.forEach((d, i) =&gt; {
+      const s = slotXY(i);
+      d.x = s.x; d.y = s.y; d.slot = s;
+      const g = readLayer.append(&quot;g&quot;).datum(d).attr(&quot;class&quot;, &quot;read&quot;)
+        .attr(&quot;transform&quot;, `translate(${d.x},${d.y})`)
+        .style(&quot;cursor&quot;, &quot;grab&quot;).style(&quot;touch-action&quot;, &quot;none&quot;);
+      d.g = g;
+      const letters = d.seq.split(&quot;&quot;);
+      g.selectAll(&quot;rect.base&quot;).data(letters).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+        .attr(&quot;x&quot;, (b, k) =&gt; k * CELL).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, 19).attr(&quot;rx&quot;, 2);
+      g.selectAll(&quot;text.b&quot;).data(letters).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+        .attr(&quot;x&quot;, (b, k) =&gt; k * CELL + CELL / 2 - .5).attr(&quot;y&quot;, 14)
+        .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).style(&quot;pointer-events&quot;, &quot;none&quot;).text(b =&gt; b);
+      g.append(&quot;rect&quot;).attr(&quot;class&quot;, &quot;outline&quot;).attr(&quot;width&quot;, d.seq.length * CELL - 1).attr(&quot;height&quot;, 19)
+        .attr(&quot;rx&quot;, 3).attr(&quot;fill&quot;, &quot;none&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+      g.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;tag&quot;).attr(&quot;y&quot;, 14).attr(&quot;font-size&quot;, 12).attr(&quot;font-weight&quot;, 700)
+        .style(&quot;pointer-events&quot;, &quot;none&quot;);
+
+      if (!reduce) g.attr(&quot;opacity&quot;, 0).transition().delay(i * 30).duration(300).attr(&quot;opacity&quot;, 1);
+    });
+    drag(readLayer.selectAll(&quot;g.read&quot;));
+  }
+
+  function moveTo(d, x, y, dur = 300, delay = 0) {
+    const ix = d3.interpolateNumber(d.x, x), iy = d3.interpolateNumber(d.y, y);
+    d.g.interrupt().transition().delay(delay).duration(reduce ? 0 : dur).ease(d3.easeCubicOut)
+      .attrTween(&quot;transform&quot;, () =&gt; t =&gt; { d.x = ix(t); d.y = iy(t); return `translate(${d.x},${d.y})`; });
+  }
+
+  // ---------- Placement logic ----------
+  function freeRow(col, len, except) {
+    for (let r = 0; r &lt; LANE_ROWS; r++) {
+      const clash = state.reads.some(o =&gt; o !== except &amp;&amp; o.status === &quot;placed&quot; &amp;&amp; o.row === r &amp;&amp;
+        col &lt; o.col + o.seq.length + 1 &amp;&amp; o.col &lt; col + len + 1);
+      if (!clash) return r;
+    }
+    return -1;
+  }
+  function place(d, col, row, dur = 220, delay = 0) {
+    d.status = &quot;placed&quot;; d.col = col; d.row = row;
+    moveTo(d, M + col * CELL, LANE_TOP + row * ROW_H, dur, delay);
+  }
+  function sendToTray(d, dur = 350, delay = 0) {
+    d.status = &quot;tray&quot;; d.col = null; d.row = null;
+    moveTo(d, d.slot.x, d.slot.y, dur, delay);
+  }
+
+  // ---------- Painting ----------
+  function paintRead(d) {
+    const g = d.g, len = d.seq.length, flagged = d.flagged;
+    let col = null;
+    if (d.status === &quot;placed&quot;) col = d.col;
+    else if (d.status === &quot;dragging&quot; &amp;&amp; d.docked) col = d.dragCol;
+    const bad = col == null ? null : new Set(mmList(d.seq, col));
+
+    // Flagged reads (do not belong to the reference) are drawn entirely in the accent blue
+    g.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, (b, i) =&gt;
+      flagged ? &quot;var(--accent)&quot; : bad &amp;&amp; bad.has(i) ? &quot;var(--mismatch)&quot; : &quot;var(--read)&quot;);
+    g.selectAll(&quot;text.b&quot;)
+      .attr(&quot;fill&quot;, (b, i) =&gt; flagged ? &quot;var(--bg)&quot; : !bad ? `var(--${d.seq[i]})` : bad.has(i) ? &quot;#fff&quot; : &quot;var(--ink)&quot;)
+      .attr(&quot;font-weight&quot;, (b, i) =&gt; flagged || (bad &amp;&amp; bad.has(i)) ? 800 : 600);
+    g.select(&quot;rect.outline&quot;).attr(&quot;stroke&quot;, flagged ? &quot;var(--accent)&quot; : &quot;var(--read-edge)&quot;).attr(&quot;stroke-width&quot;, 1);
+
+    let txt = &quot;&quot;, color = &quot;var(--muted)&quot;;
+    if (d.status === &quot;dragging&quot; &amp;&amp; d.docked) {
+      const n = bad.size;
+      txt = n === 0 ? &quot;perfect match&quot; : mmText(n);
+      color = flagged ? &quot;var(--accent)&quot; : n === 0 ? &quot;var(--text)&quot; : &quot;var(--mismatch)&quot;;
+    }
+    const need = Math.ceil((txt.length * 7.6 + 10) / CELL);
+    const left = col != null &amp;&amp; (REF_LEN - (col + len)) &lt; need;
+    g.select(&quot;text.tag&quot;).text(txt).attr(&quot;fill&quot;, color)
+      .attr(&quot;x&quot;, left ? -7 : len * CELL + 7).attr(&quot;text-anchor&quot;, left ? &quot;end&quot; : &quot;start&quot;);
+  }
+
+  function refresh() {
+    state.reads.forEach(paintRead);
+    const placed = state.reads.some(d =&gt; d.status === &quot;placed&quot;);
+    emptyHint.style(&quot;opacity&quot;, placed || state.dragging ? 0 : 1);
+  }
+
+  // ---------- Overlays used while dragging ----------
+  function showBand(col, len) {
+    bandRect.attr(&quot;x&quot;, M + col * CELL).attr(&quot;width&quot;, len * CELL - 1).style(&quot;opacity&quot;, 1);
+  }
+  function drawLadder(d, col) {
+    ladderLayer.selectAll(&quot;*&quot;).remove();
+    const bad = new Set(mmList(d.seq, col));
+    const y1 = REF_Y + REF_H, y2 = LANE_TOP, ym = (y1 + y2) / 2;
+    d.seq.split(&quot;&quot;).forEach((b, i) =&gt; {
+      const x = M + (col + i) * CELL + CELL / 2, miss = bad.has(i);
+      ladderLayer.append(&quot;line&quot;).attr(&quot;x1&quot;, x).attr(&quot;x2&quot;, x).attr(&quot;y1&quot;, y1).attr(&quot;y2&quot;, y2)
+        .attr(&quot;stroke&quot;, miss ? &quot;var(--mismatch)&quot; : &quot;var(--muted)&quot;)
+        .attr(&quot;stroke-width&quot;, miss ? 2 : 1).attr(&quot;opacity&quot;, miss ? .9 : .45);
+      if (miss) {
+        ladderLayer.append(&quot;circle&quot;).attr(&quot;cx&quot;, x).attr(&quot;cy&quot;, ym).attr(&quot;r&quot;, 6).attr(&quot;fill&quot;, &quot;var(--mismatch)&quot;);
+        ladderLayer.append(&quot;path&quot;).attr(&quot;d&quot;, `M${x - 2.6},${ym - 2.6}L${x + 2.6},${ym + 2.6}M${x + 2.6},${ym - 2.6}L${x - 2.6},${ym + 2.6}`)
+          .attr(&quot;stroke&quot;, &quot;#fff&quot;).attr(&quot;stroke-width&quot;, 1.6).attr(&quot;stroke-linecap&quot;, &quot;round&quot;);
+      } else {
+        ladderLayer.append(&quot;circle&quot;).attr(&quot;cx&quot;, x).attr(&quot;cy&quot;, ym).attr(&quot;r&quot;, 2.5).attr(&quot;fill&quot;, &quot;var(--muted)&quot;);
+      }
+    });
+  }
+  function clearOverlays() {
+    ladderLayer.selectAll(&quot;*&quot;).remove();
+    bandRect.style(&quot;opacity&quot;, 0);
+  }
+
+  // ---------- Dragging ----------
+  function beginDrag(d) {
+    d.g.interrupt();
+    d.status = &quot;dragging&quot;; d.docked = false;
+    d.g.classed(&quot;dragging&quot;, true).style(&quot;cursor&quot;, &quot;grabbing&quot;);
+    state.dragging = true;
+    refresh();
+  }
+
+  function onDrag(event, d) {
+    if (!d.moved) { d.moved = true; beginDrag(d); }
+    const len = d.seq.length;
+    const col = clamp(Math.round((event.x - M) / CELL), 0, REF_LEN - len);
+    d.dragCol = col;
+    d.docked = event.y &lt; DOCK_ZONE;
+    if (d.docked) { d.x = M + col * CELL; d.y = LANE_TOP; }
+    else { d.x = event.x; d.y = event.y; }
+    d.g.attr(&quot;transform&quot;, `translate(${d.x},${d.y})`);
+    paintRead(d);
+
+    if (d.docked) {
+      drawLadder(d, col);
+      showBand(col, len);
+    } else {
+      clearOverlays();
+    }
+  }
+
+  function onEnd(event, d) {
+    if (!d.moved) return;
+    d.moved = false;
+    clearOverlays();
+    state.dragging = false;
+    d.g.classed(&quot;dragging&quot;, false).style(&quot;cursor&quot;, &quot;grab&quot;);
+    if (d.docked) {
+      const row = freeRow(d.dragCol, d.seq.length, d);
+      if (row &gt;= 0) place(d, d.dragCol, row);
+      else sendToTray(d);
+    } else {
+      sendToTray(d);
+    }
+    d.docked = false;
+    refresh();
+  }
+
+  const drag = d3.drag().container(readLayer.node())
+    .on(&quot;start&quot;, function (event, d) { d.moved = false; d3.select(this).raise(); })
+    .on(&quot;drag&quot;, onDrag)
+    .on(&quot;end&quot;, onEnd);
+
+  // ---------- Controls ----------
+  const statusEl = document.getElementById(&quot;status&quot;);
+  const setStatus = t =&gt; { statusEl.textContent = t; };
+  const maps = d =&gt; d.fit.mm &lt;= MAP_MAX_MM;
+  const plural = (n, w) =&gt; `${n} ${w}${n === 1 ? &quot;&quot; : &quot;s&quot;}`;
+
+  function checkReads() {
+    state.reads.forEach(d =&gt; { d.flagged = !maps(d); });
+    refresh();
+    const bad = state.reads.filter(d =&gt; d.flagged).length;
+    setStatus(`Checked ${plural(state.reads.length, &quot;read&quot;)}: ${state.reads.length - bad} map to the reference. ` +
+      `${bad} do not and are shown in blue.`);
+  }
+
+  function autoMap() {
+    const wasPlaced = new Set(state.reads.filter(d =&gt; d.status === &quot;placed&quot;));
+    state.reads.forEach(d =&gt; { if (d.status === &quot;placed&quot;) { d.status = &quot;tray&quot;; d.col = null; d.row = null; } });
+
+    const mapped = state.reads.filter(maps).sort((a, b) =&gt; a.fit.col - b.fit.col);
+    mapped.forEach((d, i) =&gt; {
+      d.flagged = false;
+      const row = freeRow(d.fit.col, d.seq.length, d);
+      if (row &gt;= 0) place(d, d.fit.col, row, 450, i * 35);
+      else if (wasPlaced.has(d)) sendToTray(d, 350);
+    });
+    state.reads.filter(d =&gt; !maps(d)).forEach(d =&gt; {
+      d.flagged = true;
+      if (wasPlaced.has(d)) sendToTray(d, 450);
+    });
+    refresh();
+    setStatus(`Auto-mapped ${mapped.length} reads to their best positions. ` +
+      `${state.reads.length - mapped.length} do not map to the reference and are shown in blue.`);
+  }
+
+  function resetAll() {
+    state.reads.forEach(d =&gt; {
+      d.flagged = false;
+      if (d.status === &quot;placed&quot;) sendToTray(d, 350);
+    });
+    refresh();
+    setStatus(&quot;&quot;);
+  }
+
+  document.getElementById(&quot;btn-auto&quot;).addEventListener(&quot;click&quot;, autoMap);
+  document.getElementById(&quot;btn-check&quot;).addEventListener(&quot;click&quot;, checkReads);
+  document.getElementById(&quot;btn-reset&quot;).addEventListener(&quot;click&quot;, resetAll);
+
+  // ---------- Go ----------
+  state.reads = simulateReads();
+  buildReads();
+  refresh();
+})();
+&lt;/script&gt;
+&lt;script&gt;
+(function () {
+  function post() {
+    try { parent.postMessage({ type: &quot;rm-embed-height&quot;, height: Math.ceil(document.body.getBoundingClientRect().height) }, &quot;*&quot;); } catch (e) {}
+  }
+  window.addEventListener(&quot;load&quot;, post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  post();
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+        </div>
+
+        <p>Some of the reads cannot cleanly map to the chosen reference. This happens quite a bit in the analysis of
+          microbial genomes. Oftentimes, the bioinformatician can’t rely on a reference genome to base their entire
+          genome reconstruction on. The reality is that while there are many references available to researchers, they
+          typically are only associated with the species that are of particular interest to humanity. The vast number of
+          microbes still have not been sequenced, or even found! Thus, in our example, we have reached a roadblock — if
+          there is something interesting in the unmapped reads, how do we explore it?</p>
+
+        <p>For this post, we will explore one way of reconstructing these genomes using a technique known as <em>de
+            novo</em> genome assembly — the process of assembling a genome from sequence reads without the help of a
+          reference genome. From a personal point of view, this approach is what got me my PhD — I used it to analyze
+          the global genomic diversity of pathogenic bacteria using machine learning methodology. Hopefully it will be
+          just as useful for you, the reader, as you learn more about bioinformatics! Let’s review how <em>de novo</em>
+          assembly is a challenge solved by a certain algorithmic approach called the De Bruijn graph (a fun,
+          smart-sounding name for sure) and how the process generally works.</p>
+
+        <div class="note">
+          <p><em>Side note: I try to keep these articles generally simple and not bring in too many computer science
+              topics to make bioinformatics as approachable as possible. My hope is that the article can act as a
+              gateway to delve deeper into the concepts. I will break that here because it is important to understand
+              why genome assembly of short reads is sped up using this approach.</em></p>
+        </div>
+
+        <h2>Overlapping Nature of Reads</h2>
+
+        <p>Let’s quickly recall why we have sequence reads in the first place: reads are semi-random fragmented pieces
+          of the whole genome. Their fragmented nature is a byproduct of how sequencing technologies/modalities are
+          configured to generate data from the genome. The holy grail of sequencing tech is to capture the entire genome
+          in one go while minimizing the errors and mistakes from regenerating the genome, while somehow keeping the
+          generation of these genomes at a price point that is not prohibitively expensive. We are a long way away from
+          this utopian dream of genome reconstruction because it appears you cannot have all three together
+          simultaneously. Until then, you are going to have a lovely career looking at short read sequences. Enjoy!</p>
+
+        <p>Previously, we discussed the use of reads to reconstruct genomes and find novel mutations using read mapping,
+          where the reads are fit to the original genome like fitting a puzzle piece into a semi-guided puzzle.</p>
+
+        <p><em>De novo</em> is different in the sense that we still have reads to work with, but we don’t have a
+          reliable reference to map the reads against. How we utilize the reads therefore requires a bit more
+          creativity. To understand how this might be done, let’s pause and look at the reads below. No reference to
+          guide, just the reads themselves. Move the reads around and see if you can’t come up with a natural way of
+          reconstructing the genome from the reads alone. It’s a sandbox, so just play around and see if anything can be
+          exploited:</p>
+
+        <!-- WIDGET: unmapped_reads_sandbox (source: overla_read_sandbox.html) -->
+        <div class="rm-widget embed" id="widget-unmapped_reads_sandbox">
+          <iframe title="Interactive sandbox: drag reads together where their ends overlap" loading="lazy" scrolling="no"
+            style="height:600px" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;De novo assembly sandbox&lt;/title&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;script src=&quot;https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js&quot;&gt;&lt;/script&gt;
+&lt;style&gt;
+  /* Design tokens from The Microbialist style guide */
+  :root {
+    color-scheme: light;
+    --bg: #f6efdf;        /* creamy parchment */
+    --text: #000000;
+    --muted: #5c574c;
+    --line: #e0d8c1;
+    --accent: #2a44ff;    /* royal blue: marks overlaps and joined reads */
+    --tint: #ece4cf;
+    --font-body: Georgia, &quot;Times New Roman&quot;, serif;
+    --font-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif;
+
+    --ink: var(--text);
+    --panel: var(--tint);
+    --read: #fffaf0;
+    --read-edge: #bfb391;
+    --ovl: #d3d9ff;       /* light tint of the accent for overlapping bases */
+    --band: rgba(42, 68, 255, .14);
+    --A: #2d7a4f; --C: #a8530f; --G: #6b4c9a; --T: #1f7a7a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body); font-size: 1.125rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    padding: 1.25rem;
+  }
+  .widget { max-width: 1040px; margin: 0 auto; }
+  .stage { overflow-x: auto; border: 1px solid var(--line); border-radius: 2px; padding: 6px 4px 2px; }
+  svg { display: block; width: 100%; min-width: 760px; height: auto; user-select: none; -webkit-user-select: none; }
+  svg text { font-family: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace; }
+  svg text.ui { font-family: var(--font-ui); }
+  g.read.dragging { filter: drop-shadow(0 5px 7px rgba(0, 0, 0, .22)); }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin: 0 0 1rem; }
+  .controls button {
+    font: 500 .9rem/1 var(--font-ui); letter-spacing: .01em;
+    padding: .8rem 1.25rem; border-radius: 2px;
+    border: 1px solid var(--text); background: transparent; color: var(--text); cursor: pointer;
+  }
+  .controls button:hover { background: var(--tint); }
+  .controls button.primary { background: var(--text); color: var(--bg); }
+  .controls button.primary:hover { background: var(--bg); color: var(--text); }
+  .controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .status { flex: 1 1 260px; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); }
+  .status:empty { display: none; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: .75rem 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+
+  .result { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+  .result[hidden] { display: none; }
+  .result .label { font: 500 .75rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 .7rem; }
+  .result .seq { margin: 0; font: 700 1rem/1.6 ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace; letter-spacing: .08em; word-break: break-all; }
+  .seq .A { color: var(--A); } .seq .C { color: var(--C); } .seq .G { color: var(--G); } .seq .T { color: var(--T); }
+&lt;/style&gt;
+&lt;style&gt;html,body{margin:0}body{padding:.25rem 0 .5rem !important;overflow:hidden}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;widget&quot;&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;button id=&quot;btn-auto&quot; class=&quot;primary&quot; type=&quot;button&quot;&gt;Auto-assemble&lt;/button&gt;
+    &lt;button id=&quot;btn-scatter&quot; type=&quot;button&quot;&gt;Scatter reads&lt;/button&gt;
+    &lt;button id=&quot;btn-new&quot; type=&quot;button&quot;&gt;New reads&lt;/button&gt;
+    &lt;span class=&quot;status&quot; id=&quot;status&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;&lt;/span&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;stage&quot;&gt;&lt;svg id=&quot;chart&quot; role=&quot;img&quot; aria-label=&quot;A sandbox of overlapping sequencing reads that can be dragged around and snapped together where their ends match&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+
+  &lt;div class=&quot;legend&quot;&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--read);border:1px solid var(--read-edge)&quot;&gt;&lt;/i&gt;Read&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--ovl);border:1px solid var(--accent)&quot;&gt;&lt;/i&gt;Overlapping bases&lt;/span&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;result&quot; id=&quot;result&quot; hidden&gt;
+    &lt;p class=&quot;label&quot; id=&quot;result-label&quot;&gt;&lt;/p&gt;
+    &lt;p class=&quot;seq&quot; id=&quot;result-seq&quot;&gt;&lt;/p&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  // ---------- Constants and layout ----------
+  const GENOME_LEN = 56, READ_LEN = 14, N_READS = 8;
+  const MIN_OVERLAP = 5, MAX_OVERLAP = 9;      // true neighbours overlap by 5 to 9 bases
+  const CELL = 17, M = 20, W = M * 2 + 60 * CELL;
+  const READ_W = READ_LEN * CELL, RH = 19, ROW_H = 24;
+  const SB_X = M - 8, SB_Y = 12, SB_W = W - 2 * SB_X, SB_H = 400, PAD = 8;
+  const H = SB_Y + SB_H + 34;
+  const XMIN = SB_X + PAD, XMAX = SB_X + SB_W - PAD - READ_W;
+  const YMIN = SB_Y + PAD, YMAX = SB_Y + SB_H - PAD - RH;
+  const SNAP = 46;                              // how close (in px) a read must get before it snaps
+
+  const reduce = window.matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;).matches;
+  const clamp = (v, lo, hi) =&gt; Math.max(lo, Math.min(hi, v));
+
+  // ---------- Hidden genome and reads ----------
+  const randomSeq = n =&gt; Array.from({ length: n }, () =&gt; &quot;ACGT&quot;[Math.floor(Math.random() * 4)]).join(&quot;&quot;);
+
+  // Longest suffix of a that equals a prefix of b (at least MIN_OVERLAP, shorter than a read), else 0
+  function overlap(a, b) {
+    for (let k = Math.min(a.length, b.length) - 1; k &gt;= MIN_OVERLAP; k--)
+      if (a.slice(a.length - k) === b.slice(0, k)) return k;
+    return 0;
+  }
+
+  // Build reads from a hidden genome so every read overlaps exactly its two neighbours
+  // and no pair of reads overlaps by accident.
+  function buildSet() {
+    const minStep = READ_LEN - MAX_OVERLAP, maxStep = READ_LEN - MIN_OVERLAP;
+    for (;;) {
+      const steps = Array.from({ length: N_READS - 1 }, () =&gt; minStep + Math.floor(Math.random() * (maxStep - minStep + 1)));
+      if (steps.reduce((a, b) =&gt; a + b, 0) !== GENOME_LEN - READ_LEN) continue;
+      const genome = randomSeq(GENOME_LEN);
+      const starts = [0];
+      steps.forEach(s =&gt; starts.push(starts[starts.length - 1] + s));
+      const seqs = starts.map(s =&gt; genome.slice(s, s + READ_LEN));
+      let ok = new Set(seqs).size === seqs.length;
+      for (let i = 0; ok &amp;&amp; i &lt; N_READS; i++)
+        for (let j = 0; ok &amp;&amp; j &lt; N_READS; j++) {
+          if (i === j) continue;
+          const want = j === i + 1 ? READ_LEN - steps[i] : 0;
+          if (overlap(seqs[i], seqs[j]) !== want) ok = false;
+        }
+      if (ok) return seqs;
+    }
+  }
+
+  // ---------- State ----------
+  const state = { reads: [], links: [], preview: null, ov: [], msg: &quot;&quot;, drag: null };
+  const allLinks = () =&gt; state.preview ? state.links.concat([state.preview]) : state.links;
+
+  // ---------- Groups (contigs) ----------
+  function groupOf(d) {
+    const seen = new Set([d]), q = [d];
+    while (q.length) {
+      const c = q.pop();
+      for (const l of state.links) {
+        const o = l.a === c ? l.b : l.b === c ? l.a : null;
+        if (o &amp;&amp; !seen.has(o)) { seen.add(o); q.push(o); }
+      }
+    }
+    return [...seen];
+  }
+  function allGroups() {
+    const seen = new Set(), out = [];
+    state.reads.forEach(r =&gt; {
+      if (seen.has(r)) return;
+      const g = groupOf(r);
+      g.forEach(x =&gt; seen.add(x));
+      out.push(g);
+    });
+    return out;
+  }
+  // Column of every read within its contig, from the links, plus the consensus sequence
+  function contigInfo(g) {
+    const col = new Map([[g[0], 0]]), q = [g[0]];
+    while (q.length) {
+      const c = q.pop();
+      for (const l of state.links) {
+        if (l.a === c &amp;&amp; !col.has(l.b)) { col.set(l.b, col.get(c) + READ_LEN - l.k); q.push(l.b); }
+        else if (l.b === c &amp;&amp; !col.has(l.a)) { col.set(l.a, col.get(c) - (READ_LEN - l.k)); q.push(l.a); }
+      }
+    }
+    const min = Math.min(...col.values());
+    const len = Math.max(...col.values()) - min + READ_LEN;
+    const arr = Array(len).fill(&quot;?&quot;);
+    col.forEach((v, r) =&gt; { for (let i = 0; i &lt; READ_LEN; i++) arr[v - min + i] = r.seq[i]; });
+    return { col, min, len, seq: arr.join(&quot;&quot;) };
+  }
+
+  // ---------- SVG scaffold ----------
+  const svg = d3.select(&quot;#chart&quot;).attr(&quot;viewBox&quot;, `0 0 ${W} ${H}`);
+
+  const defs = svg.append(&quot;defs&quot;);
+  defs.append(&quot;pattern&quot;).attr(&quot;id&quot;, &quot;dots&quot;).attr(&quot;width&quot;, CELL).attr(&quot;height&quot;, ROW_H)
+    .attr(&quot;patternUnits&quot;, &quot;userSpaceOnUse&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, SB_Y)
+    .append(&quot;circle&quot;).attr(&quot;cx&quot;, 1).attr(&quot;cy&quot;, 1).attr(&quot;r&quot;, 1).attr(&quot;fill&quot;, &quot;var(--line)&quot;);
+
+  svg.append(&quot;rect&quot;).attr(&quot;x&quot;, SB_X).attr(&quot;y&quot;, SB_Y).attr(&quot;width&quot;, SB_W).attr(&quot;height&quot;, SB_H)
+    .attr(&quot;rx&quot;, 2).attr(&quot;fill&quot;, &quot;var(--panel)&quot;).attr(&quot;opacity&quot;, .5)
+    .attr(&quot;stroke&quot;, &quot;var(--line)&quot;).attr(&quot;stroke-dasharray&quot;, &quot;5 4&quot;);
+  svg.append(&quot;rect&quot;).attr(&quot;x&quot;, SB_X).attr(&quot;y&quot;, SB_Y).attr(&quot;width&quot;, SB_W).attr(&quot;height&quot;, SB_H)
+    .attr(&quot;fill&quot;, &quot;url(#dots)&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  svg.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, SB_Y + SB_H + 22).attr(&quot;font-size&quot;, 11)
+    .attr(&quot;fill&quot;, &quot;var(--muted)&quot;)
+    .text(&quot;Reads snap together where the end of one matches the start of another. Double-click a read to detach it.&quot;);
+
+  const linkLayer = svg.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const readLayer = svg.append(&quot;g&quot;);
+
+  function renderLinks() {
+    linkLayer.selectAll(&quot;*&quot;).remove();
+    allLinks().forEach(l =&gt; {
+      const { a, b, k } = l;
+      linkLayer.append(&quot;rect&quot;).attr(&quot;x&quot;, b.x).attr(&quot;width&quot;, k * CELL - 1)
+        .attr(&quot;y&quot;, Math.min(a.y, b.y) + RH / 2).attr(&quot;height&quot;, Math.abs(b.y - a.y))
+        .attr(&quot;fill&quot;, &quot;var(--band)&quot;);
+      linkLayer.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, b.x - 8).attr(&quot;y&quot;, b.y + 14)
+        .attr(&quot;text-anchor&quot;, &quot;end&quot;).attr(&quot;font-size&quot;, 11).attr(&quot;font-weight&quot;, 600)
+        .attr(&quot;fill&quot;, &quot;var(--accent)&quot;).text(`${k} bp`);
+    });
+  }
+
+  // ---------- Read elements ----------
+  function buildReads(seqs) {
+    readLayer.selectAll(&quot;*&quot;).remove();
+    state.reads = d3.shuffle(seqs.slice()).map((seq, i) =&gt; ({ id: i, seq, x: 0, y: 0, ov: new Set(), linked: false }));
+    state.ov = state.reads.map(a =&gt; state.reads.map(b =&gt; a === b ? 0 : overlap(a.seq, b.seq)));
+    state.links = []; state.preview = null; state.msg = &quot;&quot;;
+    const pos = scatterPositions(state.reads.length);
+    state.reads.forEach((d, i) =&gt; {
+      d.x = pos[i].x; d.y = pos[i].y;
+      const g = readLayer.append(&quot;g&quot;).datum(d).attr(&quot;class&quot;, &quot;read&quot;)
+        .attr(&quot;transform&quot;, `translate(${d.x},${d.y})`)
+        .style(&quot;cursor&quot;, &quot;grab&quot;).style(&quot;touch-action&quot;, &quot;none&quot;);
+      d.g = g;
+      const letters = d.seq.split(&quot;&quot;);
+      g.selectAll(&quot;rect.base&quot;).data(letters).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+        .attr(&quot;x&quot;, (b, k) =&gt; k * CELL).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 2);
+      g.selectAll(&quot;text.b&quot;).data(letters).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+        .attr(&quot;x&quot;, (b, k) =&gt; k * CELL + CELL / 2 - .5).attr(&quot;y&quot;, 14)
+        .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).style(&quot;pointer-events&quot;, &quot;none&quot;).text(b =&gt; b);
+      g.append(&quot;rect&quot;).attr(&quot;class&quot;, &quot;outline&quot;).attr(&quot;width&quot;, READ_W - 1).attr(&quot;height&quot;, RH)
+        .attr(&quot;rx&quot;, 3).attr(&quot;fill&quot;, &quot;none&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+      g.on(&quot;dblclick&quot;, () =&gt; detach(d));
+      if (!reduce) g.attr(&quot;opacity&quot;, 0).transition(&quot;fade&quot;).delay(i * 40).duration(300).attr(&quot;opacity&quot;, 1);
+    });
+    drag(readLayer.selectAll(&quot;g.read&quot;));
+    refresh();
+  }
+
+  function scatterPositions(n) {
+    for (;;) {
+      const out = [];
+      for (let tries = 0; out.length &lt; n &amp;&amp; tries &lt; 3000; tries++) {
+        const x = XMIN + Math.random() * (XMAX - XMIN), y = YMIN + Math.random() * (YMAX - YMIN);
+        if (out.every(o =&gt; Math.abs(o.x - x) &gt; READ_W + 10 || Math.abs(o.y - y) &gt; RH + 14)) out.push({ x, y });
+      }
+      if (out.length === n) return out;
+    }
+  }
+
+  function moveTo(d, x, y, dur = 300, delay = 0) {
+    const ix = d3.interpolateNumber(d.x, x), iy = d3.interpolateNumber(d.y, y);
+    d.g.interrupt().transition().delay(delay).duration(reduce ? 0 : dur).ease(d3.easeCubicOut)
+      .attrTween(&quot;transform&quot;, () =&gt; t =&gt; { d.x = ix(t); d.y = iy(t); renderLinks(); return `translate(${d.x},${d.y})`; });
+  }
+  function setPos(d, x, y) { d.x = x; d.y = y; d.g.attr(&quot;transform&quot;, `translate(${x},${y})`); }
+
+  // ---------- Painting ----------
+  function paintRead(d) {
+    const ov = d.ov;
+    d.g.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, (b, i) =&gt; ov.has(i) ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+    d.g.selectAll(&quot;text.b&quot;).attr(&quot;fill&quot;, (b, i) =&gt; `var(--${d.seq[i]})`)
+      .attr(&quot;font-weight&quot;, (b, i) =&gt; ov.has(i) ? 800 : 600);
+    d.g.select(&quot;rect.outline&quot;).attr(&quot;stroke&quot;, d.linked ? &quot;var(--accent)&quot; : &quot;var(--read-edge)&quot;)
+      .attr(&quot;stroke-width&quot;, d.linked ? 1.5 : 1);
+  }
+
+  const statusEl = document.getElementById(&quot;status&quot;);
+  const resultEl = document.getElementById(&quot;result&quot;);
+  function refresh() {
+    state.reads.forEach(d =&gt; { d.ov = new Set(); d.linked = false; });
+    allLinks().forEach(l =&gt; {
+      for (let i = READ_LEN - l.k; i &lt; READ_LEN; i++) l.a.ov.add(i);
+      for (let i = 0; i &lt; l.k; i++) l.b.ov.add(i);
+      l.a.linked = l.b.linked = true;
+    });
+    state.reads.forEach(paintRead);
+    renderLinks();
+
+    const groups = allGroups();
+    const infos = groups.map(contigInfo);
+    const longest = Math.max(...infos.map(i =&gt; i.len));
+    const stats = `${state.reads.length} reads · ${groups.length} ${groups.length === 1 ? &quot;contig&quot; : &quot;contigs&quot;} · longest ${longest} bp`;
+    statusEl.textContent = state.msg ? `${state.msg} ${stats}` : stats;
+
+    if (groups.length === 1 &amp;&amp; infos[0].len &gt; READ_LEN) {
+      document.getElementById(&quot;result-label&quot;).textContent = `Assembled sequence · ${infos[0].len} bp from ${state.reads.length} reads`;
+      document.getElementById(&quot;result-seq&quot;).innerHTML = infos[0].seq.split(&quot;&quot;).map(b =&gt; `&lt;span class=&quot;${b}&quot;&gt;${b}&lt;/span&gt;`).join(&quot;&quot;);
+      resultEl.hidden = false;
+    } else {
+      resultEl.hidden = true;
+    }
+  }
+
+  // ---------- Snapping ----------
+  function fitsAfterShift(members, sx, sy) {
+    return members.every(m =&gt; m.x + sx &gt;= XMIN - .5 &amp;&amp; m.x + sx &lt;= XMAX + .5 &amp;&amp; m.y + sy &gt;= YMIN - .5 &amp;&amp; m.y + sy &lt;= YMAX + .5);
+  }
+
+  // Find the closest valid snap for the dragged group at its current positions
+  function findSnap(members) {
+    const inGroup = new Set(members);
+    let best = null;
+    for (const m of members) for (const r of state.reads) {
+      if (inGroup.has(r)) continue;
+      const kAfter = state.ov[r.id][m.id];    // end of r matches start of m: m goes after r
+      const kBefore = state.ov[m.id][r.id];   // end of m matches start of r: m goes before r
+      const cands = [];
+      if (kAfter) cands.push({ a: r, b: m, k: kAfter, tx: r.x + (READ_LEN - kAfter) * CELL, ty: r.y + ROW_H });
+      if (kBefore) cands.push({ a: m, b: r, k: kBefore, tx: r.x - (READ_LEN - kBefore) * CELL, ty: r.y - ROW_H });
+      for (const c of cands) {
+        const sx = c.tx - m.x, sy = c.ty - m.y, dist = Math.hypot(sx, sy);
+        if (dist &lt; SNAP &amp;&amp; (!best || dist &lt; best.dist) &amp;&amp; fitsAfterShift(members, sx, sy)) best = { ...c, sx, sy, dist };
+      }
+    }
+    return best;
+  }
+
+  // After a drop, join any other pairs the group now lines up with exactly
+  function linkAligned(d) {
+    for (let again = true; again;) {
+      again = false;
+      const members = new Set(groupOf(d));
+      outer: for (const m of members) for (const r of state.reads) {
+        if (members.has(r)) continue;
+        const kAfter = state.ov[r.id][m.id], kBefore = state.ov[m.id][r.id];
+        if (kAfter &amp;&amp; Math.abs(m.x - (r.x + (READ_LEN - kAfter) * CELL)) &lt; .5 &amp;&amp; Math.abs(m.y - (r.y + ROW_H)) &lt; .5) {
+          state.links.push({ a: r, b: m, k: kAfter }); again = true; break outer;
+        }
+        if (kBefore &amp;&amp; Math.abs(m.x - (r.x - (READ_LEN - kBefore) * CELL)) &lt; .5 &amp;&amp; Math.abs(m.y - (r.y - ROW_H)) &lt; .5) {
+          state.links.push({ a: m, b: r, k: kBefore }); again = true; break outer;
+        }
+      }
+    }
+  }
+
+  function detach(d) {
+    if (!state.links.some(l =&gt; l.a === d || l.b === d)) return;
+    state.links = state.links.filter(l =&gt; l.a !== d &amp;&amp; l.b !== d);
+    state.msg = &quot;Detached.&quot;;
+    refresh();
+  }
+
+  // ---------- Dragging ----------
+  function onStart(event, d) {
+    const members = groupOf(d);
+    members.forEach(m =&gt; { m.g.interrupt(); m.g.raise(); m.sx = m.x; m.sy = m.y; });
+    state.drag = { d, members, x0: d.x, y0: d.y, moved: false };
+  }
+
+  function onDrag(event, d) {
+    const dr = state.drag;
+    if (!dr) return;
+    if (!dr.moved) { dr.moved = true; dr.members.forEach(m =&gt; m.g.classed(&quot;dragging&quot;, true).style(&quot;cursor&quot;, &quot;grabbing&quot;)); }
+    const xs = dr.members.map(m =&gt; m.sx), ys = dr.members.map(m =&gt; m.sy);
+    let dx = clamp(event.x - dr.x0, XMIN - Math.min(...xs), XMAX - Math.max(...xs));
+    let dy = clamp(event.y - dr.y0, YMIN - Math.min(...ys), YMAX - Math.max(...ys));
+    dr.members.forEach(m =&gt; setPos(m, m.sx + dx, m.sy + dy));
+
+    const snap = findSnap(dr.members);
+    if (snap) {
+      dr.members.forEach(m =&gt; setPos(m, m.x + snap.sx, m.y + snap.sy));
+      state.preview = { a: snap.a, b: snap.b, k: snap.k };
+    } else {
+      state.preview = null;
+    }
+    refresh();
+  }
+
+  function onEnd(event, d) {
+    const dr = state.drag;
+    state.drag = null;
+    if (!dr || !dr.moved) return;
+    dr.members.forEach(m =&gt; m.g.classed(&quot;dragging&quot;, false).style(&quot;cursor&quot;, &quot;grab&quot;));
+    if (state.preview) {
+      const p = state.preview;
+      state.preview = null;
+      state.links.push({ a: p.a, b: p.b, k: p.k });
+      linkAligned(d);
+      state.msg = `Joined on a ${p.k} bp overlap.`;
+    } else {
+      state.msg = &quot;&quot;;
+    }
+    refresh();
+  }
+
+  const drag = d3.drag().container(readLayer.node())
+    .on(&quot;start&quot;, onStart).on(&quot;drag&quot;, onDrag).on(&quot;end&quot;, onEnd);
+
+  // ---------- Controls ----------
+  function autoAssemble() {
+    // Greedy: repeatedly join the pair with the longest overlap whose ends are still free
+    const reads = state.reads, pairs = [];
+    reads.forEach(a =&gt; reads.forEach(b =&gt; { const k = state.ov[a.id][b.id]; if (k) pairs.push({ a, b, k }); }));
+    pairs.sort((p, q) =&gt; q.k - p.k);
+    const next = new Map(), prev = new Map(), root = new Map(reads.map(r =&gt; [r, r]));
+    const find = r =&gt; { while (root.get(r) !== r) r = root.get(r); return r; };
+    const links = [];
+    pairs.forEach(p =&gt; {
+      if (next.has(p.a) || prev.has(p.b) || find(p.a) === find(p.b)) return;
+      next.set(p.a, p.b); prev.set(p.b, p.a); root.set(find(p.a), find(p.b)); links.push(p);
+    });
+    state.links = links; state.preview = null;
+
+    // Lay each chain out as a staircase, longest chain first
+    const chains = reads.filter(r =&gt; !prev.has(r)).map(h =&gt; {
+      const c = [h]; while (next.has(c[c.length - 1])) c.push(next.get(c[c.length - 1])); return c;
+    }).sort((p, q) =&gt; q.length - p.length);
+    const rows = chains.reduce((s, c) =&gt; s + c.length, 0) + chains.length - 1;
+    let y = clamp(SB_Y + (SB_H - rows * ROW_H) / 2, YMIN, YMAX), n = 0;
+    chains.forEach(chain =&gt; {
+      let x = 0; const cols = [0];
+      for (let i = 1; i &lt; chain.length; i++) { x += READ_LEN - state.ov[chain[i - 1].id][chain[i].id]; cols.push(x); }
+      const width = cols[cols.length - 1] * CELL + READ_W;
+      const x0 = clamp(SB_X + (SB_W - width) / 2, XMIN, XMAX);
+      chain.forEach((r, i) =&gt; moveTo(r, clamp(x0 + cols[i] * CELL, XMIN, XMAX), clamp(y + i * ROW_H, YMIN, YMAX), 500, n++ * 60));
+      y += (chain.length + 1) * ROW_H;
+    });
+    state.msg = &quot;Auto-assembled by joining the longest overlaps first.&quot;;
+    refresh();
+  }
+
+  function scatter() {
+    state.links = []; state.preview = null; state.msg = &quot;&quot;;
+    const pos = scatterPositions(state.reads.length);
+    state.reads.forEach((d, i) =&gt; moveTo(d, pos[i].x, pos[i].y, 450, i * 30));
+    refresh();
+  }
+
+  document.getElementById(&quot;btn-auto&quot;).addEventListener(&quot;click&quot;, autoAssemble);
+  document.getElementById(&quot;btn-scatter&quot;).addEventListener(&quot;click&quot;, scatter);
+  document.getElementById(&quot;btn-new&quot;).addEventListener(&quot;click&quot;, () =&gt; buildReads(buildSet()));
+
+  // ---------- Go ----------
+  buildReads(buildSet());
+})();
+&lt;/script&gt;
+&lt;script&gt;
+(function () {
+  function post() {
+    try { parent.postMessage({ type: &quot;rm-embed-height&quot;, height: Math.ceil(document.body.getBoundingClientRect().height) }, &quot;*&quot;); } catch (e) {}
+  }
+  window.addEventListener(&quot;load&quot;, post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  post();
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+        </div>
+
+        <p>The beauty of algorithms is that we don’t need math or fancy proofs to understand the basics of how to solve
+          a problem; sometimes the answer is pretty simple. I would wager most grade school students would come up with
+          a solution here naturally - specifically, the reads have a level of overlap! But why is this something to
+          exploit?</p>
+
+        <h2>Superstrings</h2>
+
+        <p>Let’s pull back and look at an example that’s a bit more manageable. Let’s say a friend has a sentence
+          written down that is hidden to us. The information the friend gives us is overlapping substrings of the
+          original sentence. A substring is a computer science term to describe a part of a regular string, which is a
+          list of alphanumeric characters. Easily put, it’s the smaller sections of a sentence. Given these substrings,
+          intuitively, how can we reconstruct the sentence?</p>
+
+        <p>Given the problem statement, the only thing we can do is exploit the overlapping nature of the substrings. If
+          a string has an overlap, then we know the suffix of one substring will match the prefix of another substring.
+          Therefore, if we can connect the overlaps altogether, then we can recreate the original sentence! Let’s model
+          this here:</p>
+
+        <!-- INTERACTIVE PLACEHOLDER: overlap, sentence recreation example -->
+        <div class="rm-widget placeholder" id="widget-overlap_sentence_example">
+          <div class="stage"><span>Interactive coming soon: overlap and sentence recreation example</span></div>
+        </div>
+
+        <p>What we just did was the creation of a superstring, working backwards to create a string from the smaller
+          fragments of substrings, also known as the shortest common supersequence (SCS) problem. While it seems like
+          this is a useful way to approach our genome assembly problem, we don’t use this particular algorithm to
+          reconstruct genomes — it’s purely an algorithm to get us thinking about how to approach the stitching of reads
+          together. But why exactly?</p>
+
+        <p>SCS is something we in the field call an NP-hard problem, meaning that as the input size of the problem
+          increases, the ability to solve it in an efficient or tractable amount of time is not possible. For SCS, once
+          you arrive at a solution, it’s very easy to verify you got the right answer. But in the process of getting an
+          answer, you would have to do an incredible amount of computation to get there, especially as the scale of the
+          problem increases. For the genomes we are looking to recreate, we basically have to do an all-vs.-all
+          comparison of every sequence read. For millions of sequence reads generated per genome, the time needed to get
+          a feasible answer would lead to your computer spontaneously combusting.</p>
+
+        <h2>K-mers to the Rescue</h2>
+
+        <p>The desire to take reads and recreate the genome did not abate. Researchers discovered that a useful
+          representation of the sequencing data in the form of “k-mers” could assist in making the problem of genome
+          assembly easier and, more importantly, computationally tractable. K-mers are fascinating, and I think they are
+          worthy of their own article (definitely worth an investigation!) — they are basically small overlapping
+          substrings of a read (a substring of a substring, if you will). The “k” in k-mer represents the length of the
+          substrings in the sequence — so a 4-mer means we are creating overlapping substrings of length 4 base pairs
+          from a sequence read.</p>
+
+        <!-- WIDGET: kmer_generator (source: kmer_generator.html) -->
+        <div class="rm-widget embed" id="widget-kmer_generator">
+          <iframe title="Interactive: generate every k-mer of a read for an adjustable k" loading="lazy" scrolling="no"
+            style="height:700px" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;K-mer generator&lt;/title&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;script src=&quot;https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js&quot;&gt;&lt;/script&gt;
+&lt;style&gt;
+  /* Design tokens from The Microbialist style guide */
+  :root {
+    color-scheme: light;
+    --bg: #f6efdf;        /* creamy parchment */
+    --text: #000000;
+    --muted: #5c574c;
+    --line: #e0d8c1;
+    --accent: #2a44ff;    /* royal blue: marks the selected k-mer and its repeats */
+    --tint: #ece4cf;
+    --font-body: Georgia, &quot;Times New Roman&quot;, serif;
+    --font-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif;
+
+    --ink: var(--text);
+    --read: #fffaf0;
+    --read-edge: #bfb391;
+    --ovl: #d3d9ff;
+    --band: rgba(42, 68, 255, .14);
+    --A: #2d7a4f; --C: #a8530f; --G: #6b4c9a; --T: #1f7a7a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body); font-size: 1.125rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    padding: 1.25rem;
+  }
+  .widget { max-width: 760px; margin: 0 auto; }
+  .stage { overflow-x: auto; border: 1px solid var(--line); border-radius: 2px; padding: 6px 4px 2px; }
+  svg { display: block; width: 100%; min-width: 520px; height: auto; user-select: none; -webkit-user-select: none; }
+  svg text { font-family: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace; }
+  svg text.ui { font-family: var(--font-ui); }
+  g.kmer { cursor: pointer; outline: none; }
+  g.kmer:focus-visible rect.outline { stroke: var(--accent); stroke-width: 2; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin: 0 0 .75rem; }
+  .controls button, .controls input[type=&quot;text&quot;] {
+    font: 500 .9rem/1 var(--font-ui); letter-spacing: .01em;
+    padding: .8rem 1.25rem; border-radius: 2px;
+    border: 1px solid var(--text); background: transparent; color: var(--text);
+  }
+  .controls button { cursor: pointer; }
+  .controls button:hover { background: var(--tint); }
+  .controls button.primary { background: var(--text); color: var(--bg); }
+  .controls button.primary:hover { background: var(--bg); color: var(--text); }
+  .controls button.step { padding: .8rem 1rem; min-width: 2.75rem; font-size: 1rem; }
+  .controls button:focus-visible, .controls input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .controls input[type=&quot;text&quot;] {
+    flex: 1 1 220px; min-width: 0; font-family: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace;
+    font-weight: 600; letter-spacing: .08em; text-transform: uppercase; background: var(--read);
+  }
+  .controls input[type=&quot;text&quot;]::placeholder { font-family: var(--font-ui); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+  .kctl { display: flex; align-items: center; gap: .6rem; flex: 1 1 320px; }
+  .kctl label { font: 500 .75rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .kctl input[type=&quot;range&quot;] { flex: 1 1 120px; min-width: 90px; accent-color: var(--accent); }
+  .kctl output { font: 600 1rem/1 var(--font-ui); min-width: 2.2rem; text-align: left; }
+
+  .status { margin: 0 0 .75rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); }
+  .status b { color: var(--text); font-weight: 600; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: .75rem 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+&lt;/style&gt;
+&lt;style&gt;html,body{margin:0}body{padding:.25rem 0 .5rem !important;overflow:hidden}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;widget&quot;&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;input id=&quot;seq&quot; type=&quot;text&quot; maxlength=&quot;32&quot; spellcheck=&quot;false&quot; autocomplete=&quot;off&quot; aria-label=&quot;Focus read&quot; placeholder=&quot;Type or paste a read (A, C, G, T)&quot;&gt;
+    &lt;button id=&quot;btn-new&quot; class=&quot;primary&quot; type=&quot;button&quot;&gt;New read&lt;/button&gt;
+  &lt;/div&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;div class=&quot;kctl&quot;&gt;
+      &lt;label for=&quot;k&quot;&gt;k&lt;/label&gt;
+      &lt;button id=&quot;k-minus&quot; class=&quot;step&quot; type=&quot;button&quot; aria-label=&quot;Decrease k&quot;&gt;&amp;minus;&lt;/button&gt;
+      &lt;input id=&quot;k&quot; type=&quot;range&quot; min=&quot;1&quot; max=&quot;24&quot; value=&quot;5&quot;&gt;
+      &lt;button id=&quot;k-plus&quot; class=&quot;step&quot; type=&quot;button&quot; aria-label=&quot;Increase k&quot;&gt;+&lt;/button&gt;
+      &lt;output id=&quot;k-out&quot; for=&quot;k&quot;&gt;5&lt;/output&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;p class=&quot;status&quot; id=&quot;status&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
+
+  &lt;div class=&quot;stage&quot;&gt;&lt;svg id=&quot;chart&quot; role=&quot;img&quot; aria-label=&quot;A focus read with every k-mer of length k listed below it, each shifted one base further along&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+
+  &lt;div class=&quot;legend&quot;&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--read);border:1px solid var(--read-edge)&quot;&gt;&lt;/i&gt;Read / k-mer&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--ovl);border:1px solid var(--accent)&quot;&gt;&lt;/i&gt;Selected k-mer and its repeats&lt;/span&gt;
+    &lt;span&gt;Hover, focus or click a k-mer to see where it comes from.&lt;/span&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  // ---------- Constants and layout ----------
+  const MIN_LEN = 6, MAX_LEN = 32, DEFAULT_LEN = 24;
+  const CELL = 17, M = 20, W = M * 2 + MAX_LEN * CELL;
+  const RH = 19, ROW_H = 24;
+  const LABEL_Y = 14, READ_Y = 46;
+  const KLABEL_Y = READ_Y + RH + 30, KTOP = KLABEL_Y + 12;
+  const reduce = window.matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;).matches;
+
+  const randomSeq = n =&gt; Array.from({ length: n }, () =&gt; &quot;ACGT&quot;[Math.floor(Math.random() * 4)]).join(&quot;&quot;);
+
+  // ---------- State ----------
+  const state = { seq: randomSeq(DEFAULT_LEN), k: 5, hover: null, pinned: null, kmers: [], counts: new Map() };
+
+  // ---------- Elements ----------
+  const seqInput = document.getElementById(&quot;seq&quot;);
+  const kInput = document.getElementById(&quot;k&quot;);
+  const kOut = document.getElementById(&quot;k-out&quot;);
+  const statusEl = document.getElementById(&quot;status&quot;);
+
+  const svg = d3.select(&quot;#chart&quot;);
+  const bandLayer = svg.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const staticLayer = svg.append(&quot;g&quot;);
+  const readLayer = svg.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const kmerLayer = svg.append(&quot;g&quot;);
+
+  const readLabel = staticLayer.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, LABEL_Y)
+    .attr(&quot;font-size&quot;, 11).attr(&quot;fill&quot;, &quot;var(--muted)&quot;);
+  const kLabel = staticLayer.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, KLABEL_Y)
+    .attr(&quot;font-size&quot;, 11).attr(&quot;fill&quot;, &quot;var(--muted)&quot;);
+  const rulerLayer = staticLayer.append(&quot;g&quot;);
+
+  // ---------- The focus read ----------
+  function buildRead() {
+    const letters = state.seq.split(&quot;&quot;);
+    readLabel.text(`Focus read · ${letters.length} bases`);
+
+    const ticks = d3.range(letters.length).filter(i =&gt; i === 0 || (i + 1) % 5 === 0);
+    rulerLayer.selectAll(&quot;*&quot;).remove();
+    rulerLayer.selectAll(&quot;line&quot;).data(ticks).join(&quot;line&quot;)
+      .attr(&quot;x1&quot;, i =&gt; M + i * CELL + CELL / 2).attr(&quot;x2&quot;, i =&gt; M + i * CELL + CELL / 2)
+      .attr(&quot;y1&quot;, READ_Y - 5).attr(&quot;y2&quot;, READ_Y - 1).attr(&quot;stroke&quot;, &quot;var(--muted)&quot;);
+    rulerLayer.selectAll(&quot;text&quot;).data(ticks).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;)
+      .attr(&quot;x&quot;, i =&gt; M + i * CELL + CELL / 2).attr(&quot;y&quot;, READ_Y - 8).attr(&quot;text-anchor&quot;, &quot;middle&quot;)
+      .attr(&quot;font-size&quot;, 9).attr(&quot;fill&quot;, &quot;var(--muted)&quot;).text(i =&gt; i + 1);
+
+    readLayer.selectAll(&quot;*&quot;).remove();
+    readLayer.selectAll(&quot;rect.base&quot;).data(letters).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+      .attr(&quot;x&quot;, (b, i) =&gt; M + i * CELL).attr(&quot;y&quot;, READ_Y).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 2)
+      .attr(&quot;fill&quot;, &quot;var(--read)&quot;);
+    readLayer.selectAll(&quot;text.b&quot;).data(letters).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+      .attr(&quot;x&quot;, (b, i) =&gt; M + i * CELL + CELL / 2 - .5).attr(&quot;y&quot;, READ_Y + 14)
+      .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).attr(&quot;font-weight&quot;, 600)
+      .attr(&quot;fill&quot;, b =&gt; `var(--${b})`).text(b =&gt; b);
+    readLayer.append(&quot;rect&quot;).attr(&quot;class&quot;, &quot;outline&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, READ_Y)
+      .attr(&quot;width&quot;, letters.length * CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 3)
+      .attr(&quot;fill&quot;, &quot;none&quot;).attr(&quot;stroke&quot;, &quot;var(--read-edge)&quot;);
+  }
+
+  // ---------- The k-mers ----------
+  function computeKmers() {
+    const { seq, k } = state;
+    state.kmers = d3.range(seq.length - k + 1).map(i =&gt; ({ i, s: seq.slice(i, i + k) }));
+    state.counts = d3.rollup(state.kmers, v =&gt; v.length, d =&gt; d.s);
+  }
+
+  function buildKmers(animate) {
+    const { k } = state;
+    kLabel.text(`${state.kmers.length} ${state.kmers.length === 1 ? &quot;k-mer&quot; : &quot;k-mers&quot;} of length ${k}`);
+    kmerLayer.selectAll(&quot;*&quot;).remove();
+
+    state.kmers.forEach((d, n) =&gt; {
+      const g = kmerLayer.append(&quot;g&quot;).datum(d).attr(&quot;class&quot;, &quot;kmer&quot;)
+        .attr(&quot;transform&quot;, `translate(${M + d.i * CELL},${KTOP + d.i * ROW_H})`)
+        .attr(&quot;tabindex&quot;, 0).attr(&quot;role&quot;, &quot;img&quot;)
+        .attr(&quot;aria-label&quot;, `k-mer ${d.i + 1}: ${d.s}, starting at base ${d.i + 1}`);
+      d.g = g;
+      const letters = d.s.split(&quot;&quot;);
+      g.selectAll(&quot;rect.base&quot;).data(letters).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+        .attr(&quot;x&quot;, (b, j) =&gt; j * CELL).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 2);
+      g.selectAll(&quot;text.b&quot;).data(letters).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+        .attr(&quot;x&quot;, (b, j) =&gt; j * CELL + CELL / 2 - .5).attr(&quot;y&quot;, 14)
+        .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).attr(&quot;font-weight&quot;, 600)
+        .attr(&quot;fill&quot;, b =&gt; `var(--${b})`).style(&quot;pointer-events&quot;, &quot;none&quot;).text(b =&gt; b);
+      g.append(&quot;rect&quot;).attr(&quot;class&quot;, &quot;outline&quot;).attr(&quot;width&quot;, k * CELL - 1).attr(&quot;height&quot;, RH)
+        .attr(&quot;rx&quot;, 3).attr(&quot;fill&quot;, &quot;none&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+      g.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;tag ui&quot;).attr(&quot;x&quot;, k * CELL + 7).attr(&quot;y&quot;, 14)
+        .attr(&quot;font-size&quot;, 11).attr(&quot;font-weight&quot;, 600).attr(&quot;fill&quot;, &quot;var(--accent)&quot;)
+        .style(&quot;pointer-events&quot;, &quot;none&quot;);
+      // A transparent hit area so the gaps between letters still count as hovering
+      g.append(&quot;rect&quot;).attr(&quot;width&quot;, k * CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;fill&quot;, &quot;transparent&quot;);
+
+      g.on(&quot;pointerenter&quot;, () =&gt; { state.hover = d.i; paint(); })
+       .on(&quot;pointerleave&quot;, () =&gt; { state.hover = null; paint(); })
+       .on(&quot;focus&quot;, () =&gt; { state.hover = d.i; paint(); })
+       .on(&quot;blur&quot;, () =&gt; { state.hover = null; paint(); })
+       .on(&quot;click&quot;, () =&gt; { state.pinned = state.pinned === d.i ? null : d.i; paint(); })
+       .on(&quot;keydown&quot;, ev =&gt; {
+         if (ev.key === &quot;Enter&quot; || ev.key === &quot; &quot;) { ev.preventDefault(); state.pinned = state.pinned === d.i ? null : d.i; paint(); }
+       });
+
+      if (animate &amp;&amp; !reduce) g.attr(&quot;opacity&quot;, 0).transition().delay(Math.min(n * 10, 300)).duration(220).attr(&quot;opacity&quot;, 1);
+    });
+
+    const H = KTOP + state.kmers.length * ROW_H + 8;
+    svg.attr(&quot;viewBox&quot;, `0 0 ${W} ${H}`);
+  }
+
+  // ---------- Painting ----------
+  function paint() {
+    const active = state.hover ?? state.pinned;
+    const target = active == null ? null : state.kmers[active];
+    const sameSeq = target ? state.kmers.filter(d =&gt; d.s === target.s) : [];
+    const sameIdx = new Set(sameSeq.map(d =&gt; d.i));
+
+    // k-mer rows
+    state.kmers.forEach(d =&gt; {
+      const hit = sameIdx.has(d.i), n = state.counts.get(d.s);
+      d.g.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, hit ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+      d.g.select(&quot;rect.outline&quot;).attr(&quot;stroke&quot;, hit ? &quot;var(--accent)&quot; : &quot;var(--read-edge)&quot;)
+        .attr(&quot;stroke-width&quot;, hit ? 1.5 : 1);
+      d.g.select(&quot;text.tag&quot;).text(n &gt; 1 ? `×${n}` : &quot;&quot;);
+    });
+
+    // Cells of the read that the selected k-mer (and its repeats) cover
+    const covered = new Set();
+    sameSeq.forEach(d =&gt; { for (let j = 0; j &lt; state.k; j++) covered.add(d.i + j); });
+    readLayer.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, (b, i) =&gt; covered.has(i) ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+    readLayer.selectAll(&quot;text.b&quot;).attr(&quot;font-weight&quot;, (b, i) =&gt; covered.has(i) ? 800 : 600);
+
+    // Band from the read down to the selected k-mer
+    bandLayer.selectAll(&quot;*&quot;).remove();
+    if (target) {
+      bandLayer.append(&quot;rect&quot;).attr(&quot;x&quot;, M + target.i * CELL).attr(&quot;width&quot;, state.k * CELL - 1)
+        .attr(&quot;y&quot;, READ_Y + RH / 2).attr(&quot;height&quot;, KTOP + target.i * ROW_H - READ_Y - RH / 2 + RH / 2)
+        .attr(&quot;fill&quot;, &quot;var(--band)&quot;);
+    }
+  }
+
+  function updateStatus() {
+    const L = state.seq.length, k = state.k, n = state.kmers.length, u = state.counts.size;
+    const kmers = `${n} ${n === 1 ? &quot;k-mer&quot; : &quot;k-mers&quot;}`;
+    const dup = u === n ? &quot;all distinct&quot; : `${u} distinct`;
+    statusEl.innerHTML = `&lt;b&gt;${L} &amp;minus; ${k} + 1 = ${kmers}&lt;/b&gt; &amp;nbsp;·&amp;nbsp; ${dup}`;
+  }
+
+  // ---------- Updates ----------
+  function setK(k, animate = true) {
+    state.k = Math.max(1, Math.min(state.seq.length, k));
+    kInput.value = state.k; kOut.textContent = state.k;
+    state.hover = null; state.pinned = null;
+    computeKmers(); buildKmers(animate); updateStatus(); paint();
+  }
+
+  function setSeq(seq) {
+    state.seq = seq;
+    kInput.max = seq.length;
+    buildRead();
+    setK(Math.min(state.k, seq.length));
+  }
+
+  // ---------- Controls ----------
+  kInput.addEventListener(&quot;input&quot;, () =&gt; setK(+kInput.value));
+  document.getElementById(&quot;k-minus&quot;).addEventListener(&quot;click&quot;, () =&gt; setK(state.k - 1));
+  document.getElementById(&quot;k-plus&quot;).addEventListener(&quot;click&quot;, () =&gt; setK(state.k + 1));
+  document.getElementById(&quot;btn-new&quot;).addEventListener(&quot;click&quot;, () =&gt; {
+    const s = randomSeq(DEFAULT_LEN);
+    seqInput.value = s; setSeq(s);
+  });
+  seqInput.addEventListener(&quot;input&quot;, () =&gt; {
+    const clean = seqInput.value.toUpperCase().replace(/[^ACGT]/g, &quot;&quot;);
+    if (clean !== seqInput.value) seqInput.value = clean;
+    if (clean.length &gt;= MIN_LEN &amp;&amp; clean !== state.seq) setSeq(clean);
+  });
+
+  // ---------- Go ----------
+  seqInput.value = state.seq;
+  kInput.max = state.seq.length;
+  buildRead();
+  setK(5, false);
+})();
+&lt;/script&gt;
+&lt;script&gt;
+(function () {
+  function post() {
+    try { parent.postMessage({ type: &quot;rm-embed-height&quot;, height: Math.ceil(document.body.getBoundingClientRect().height) }, &quot;*&quot;); } catch (e) {}
+  }
+  window.addEventListener(&quot;load&quot;, post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  post();
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+        </div>
+
+        <p>Exciting stuff, I know. But now we have the challenge of moving from generating k-mers of our sequence reads
+          to a fully recreated genome. What about these k-mers helps us where SCS would have been a hindrance?</p>
+
+        <p>K-mers are of course smaller than the read they come from, which means that certain k-mers are redundant and
+          will appear more often. We can exploit this and create an efficient memory representation of the k-mers in
+          something called a hash table. Basically, we can use the hash table as a data structure that makes lookup of
+          any k-mer almost instantaneous (we denote this as O(1); look up Big O notation to learn a bit more).</p>
+
+        <!-- WIDGET: kmer_hash_table (source: kmer_hash_table.html) -->
+        <div class="rm-widget embed" id="widget-kmer_hash_table">
+          <iframe title="Interactive: build a k-mer hash table from overlapping reads" loading="lazy" scrolling="no"
+            style="height:900px" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;K-mer hash table&lt;/title&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;script src=&quot;https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js&quot;&gt;&lt;/script&gt;
+&lt;style&gt;
+  /* Design tokens from The Microbialist style guide */
+  :root {
+    color-scheme: light;
+    --bg: #f6efdf;        /* creamy parchment */
+    --text: #000000;
+    --muted: #5c574c;
+    --line: #e0d8c1;
+    --accent: #2a44ff;    /* royal blue: the selected k-mer, joined reads */
+    --tint: #ece4cf;
+    --font-body: Georgia, &quot;Times New Roman&quot;, serif;
+    --font-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif;
+    --font-mono: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace;
+
+    --panel: var(--tint);
+    --read: #fffaf0;
+    --read-edge: #bfb391;
+    --ovl: #d3d9ff;
+    --band: rgba(42, 68, 255, .14);
+    --A: #2d7a4f; --C: #a8530f; --G: #6b4c9a; --T: #1f7a7a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body); font-size: 1.125rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    padding: 1.25rem;
+  }
+  .widget { max-width: 1160px; margin: 0 auto; }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin: 0 0 .75rem; }
+  .controls button {
+    font: 500 .9rem/1 var(--font-ui); letter-spacing: .01em;
+    padding: .8rem 1.25rem; border-radius: 2px; cursor: pointer;
+    border: 1px solid var(--text); background: transparent; color: var(--text);
+  }
+  .controls button:hover { background: var(--tint); }
+  .controls button.primary { background: var(--text); color: var(--bg); }
+  .controls button.primary:hover { background: var(--bg); color: var(--text); }
+  .controls button.step { padding: .8rem 1rem; min-width: 2.75rem; font-size: 1rem; }
+  .controls button:focus-visible, .controls input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .kctl { display: flex; align-items: center; gap: .6rem; flex: 1 1 300px; max-width: 460px; margin-left: auto; }
+  .kctl label, .plabel { font: 500 .75rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .kctl input[type=&quot;range&quot;] { flex: 1 1 120px; min-width: 90px; accent-color: var(--accent); }
+  .kctl output { font: 600 1rem/1 var(--font-ui); min-width: 2.2rem; }
+  .status { margin: 0 0 1rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); min-height: 1.3em; }
+  .status b { color: var(--text); font-weight: 600; }
+
+  /* Two columns: sandbox left, hash table right */
+  .layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); gap: 1.25rem; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .plabel { margin: 0 0 .5rem; }
+  .plabel.gap { margin-top: 1.25rem; }
+  .stage { overflow-x: auto; border: 1px solid var(--line); border-radius: 2px; padding: 6px 4px 2px; }
+  svg { display: block; width: 100%; min-width: 480px; height: auto; user-select: none; -webkit-user-select: none; }
+  svg text { font-family: var(--font-mono); }
+  svg text.ui { font-family: var(--font-ui); }
+  g.read.dragging { filter: drop-shadow(0 5px 7px rgba(0, 0, 0, .22)); }
+  g.kmer { cursor: pointer; outline: none; }
+  g.kmer:focus-visible rect.outline { stroke: var(--accent); stroke-width: 2; }
+
+  /* Hash table */
+  .table-panel { border: 1px solid var(--line); border-radius: 2px; padding: 1rem 1rem .25rem; position: sticky; top: 1rem; }
+  .t-big { font: 700 2.5rem/1.1 var(--font-body); letter-spacing: -.01em; margin: .6rem 0 .15rem; }
+  .t-sub { font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: 0; }
+  .t-wrap { max-height: 500px; overflow: auto; margin: 1rem -1rem 0; border-top: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    position: sticky; top: 0; background: var(--bg); text-align: left; padding: .55rem .5rem;
+    font: 500 .7rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    border-bottom: 1px solid var(--line);
+  }
+  thead th:first-child, tbody td:first-child { padding-left: 1rem; }
+  tbody tr { border-bottom: 1px solid var(--line); cursor: pointer; outline: none; }
+  tbody td { padding: .3rem .5rem; }
+  td.km { font: 700 .95rem/1.4 var(--font-mono); letter-spacing: .08em; white-space: nowrap; }
+  td.ct { font: 600 .85rem/1.4 var(--font-ui); white-space: nowrap; }
+  td.ct .bar { display: inline-block; height: 8px; margin-right: 8px; background: var(--muted); vertical-align: 0; }
+  tr.infocus { background: var(--tint); }
+  tr.hit { background: var(--ovl); box-shadow: inset 3px 0 0 var(--accent); }
+  tr.hit .bar { background: var(--accent); }
+  tbody tr:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  .A { color: var(--A); } .C { color: var(--C); } .G { color: var(--G); } .T { color: var(--T); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: 1rem 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+&lt;/style&gt;
+&lt;style&gt;html,body{margin:0}body{padding:.25rem 0 .5rem !important;overflow:hidden}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;widget&quot;&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;button id=&quot;btn-auto&quot; class=&quot;primary&quot; type=&quot;button&quot;&gt;Auto-assemble&lt;/button&gt;
+    &lt;button id=&quot;btn-scatter&quot; type=&quot;button&quot;&gt;Scatter reads&lt;/button&gt;
+    &lt;button id=&quot;btn-new&quot; type=&quot;button&quot;&gt;New reads&lt;/button&gt;
+    &lt;div class=&quot;kctl&quot;&gt;
+      &lt;label for=&quot;k&quot;&gt;k&lt;/label&gt;
+      &lt;button id=&quot;k-minus&quot; class=&quot;step&quot; type=&quot;button&quot; aria-label=&quot;Decrease k&quot;&gt;&amp;minus;&lt;/button&gt;
+      &lt;input id=&quot;k&quot; type=&quot;range&quot; min=&quot;1&quot; max=&quot;12&quot; value=&quot;5&quot;&gt;
+      &lt;button id=&quot;k-plus&quot; class=&quot;step&quot; type=&quot;button&quot; aria-label=&quot;Increase k&quot;&gt;+&lt;/button&gt;
+      &lt;output id=&quot;k-out&quot; for=&quot;k&quot;&gt;5&lt;/output&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;p class=&quot;status&quot; id=&quot;status&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
+
+  &lt;div class=&quot;layout&quot;&gt;
+    &lt;div class=&quot;left&quot;&gt;
+      &lt;p class=&quot;plabel&quot;&gt;Sandbox&lt;/p&gt;
+      &lt;div class=&quot;stage&quot;&gt;&lt;svg id=&quot;sandbox&quot; role=&quot;img&quot; aria-label=&quot;A sandbox of overlapping reads that can be dragged around and snapped together where their ends match&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+
+      &lt;p class=&quot;plabel gap&quot;&gt;Focus read &amp;middot; &lt;span id=&quot;f-status&quot; style=&quot;text-transform:none;letter-spacing:0;font-weight:400&quot;&gt;&lt;/span&gt;&lt;/p&gt;
+      &lt;div class=&quot;stage&quot;&gt;&lt;svg id=&quot;focus&quot; role=&quot;img&quot; aria-label=&quot;The focus read with every k-mer of length k listed below it&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;aside class=&quot;table-panel&quot; aria-label=&quot;K-mer hash table&quot;&gt;
+      &lt;div class=&quot;plabel&quot; id=&quot;t-label&quot;&gt;&lt;/div&gt;
+      &lt;p class=&quot;t-big&quot; id=&quot;t-big&quot;&gt;&lt;/p&gt;
+      &lt;p class=&quot;t-sub&quot; id=&quot;t-sub&quot;&gt;&lt;/p&gt;
+      &lt;div class=&quot;t-wrap&quot; id=&quot;t-wrap&quot;&gt;
+        &lt;table&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th&gt;k-mer&lt;/th&gt;&lt;th&gt;Count&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody id=&quot;t-body&quot;&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/aside&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;legend&quot;&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--read);border:1px solid var(--read-edge)&quot;&gt;&lt;/i&gt;Read / k-mer&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--ovl);border:1px solid var(--accent)&quot;&gt;&lt;/i&gt;Selected k-mer, wherever it occurs&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--tint);border:1px solid var(--line)&quot;&gt;&lt;/i&gt;Table row: k-mer in the focus read&lt;/span&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  // ---------- Constants and layout ----------
+  const GENOME_LEN = 40, READ_LEN = 12, N_READS = 6;
+  const MIN_OVERLAP = 4, MAX_OVERLAP = 7;      // true neighbours overlap by 4 to 7 bases
+  const CELL = 17, M = 20, W = M * 2 + 42 * CELL;
+  const READ_W = READ_LEN * CELL, RH = 19, ROW_H = 24;
+  const SB_X = M - 8, SB_Y = 12, SB_W = W - 2 * SB_X, SB_H = 300, PAD = 8;
+  const SB_HEIGHT = SB_Y + SB_H + 30;
+  const XMIN = SB_X + PAD, XMAX = SB_X + SB_W - PAD - READ_W;
+  const YMIN = SB_Y + PAD, YMAX = SB_Y + SB_H - PAD - RH;
+  const SNAP = 40;
+  const F_READ_Y = 24, F_KTOP = F_READ_Y + RH + 18;   // layout of the focus-read panel
+
+  const reduce = window.matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;).matches;
+  const clamp = (v, lo, hi) =&gt; Math.max(lo, Math.min(hi, v));
+
+  // ---------- Reads from a hidden genome ----------
+  const randomSeq = n =&gt; Array.from({ length: n }, () =&gt; &quot;ACGT&quot;[Math.floor(Math.random() * 4)]).join(&quot;&quot;);
+
+  // Longest suffix of a that equals a prefix of b (at least MIN_OVERLAP, shorter than a read), else 0
+  function overlap(a, b) {
+    for (let k = Math.min(a.length, b.length) - 1; k &gt;= MIN_OVERLAP; k--)
+      if (a.slice(a.length - k) === b.slice(0, k)) return k;
+    return 0;
+  }
+
+  // Every read overlaps exactly its two neighbours and no pair overlaps by accident
+  function buildSet() {
+    const minStep = READ_LEN - MAX_OVERLAP, maxStep = READ_LEN - MIN_OVERLAP;
+    for (;;) {
+      const steps = Array.from({ length: N_READS - 1 }, () =&gt; minStep + Math.floor(Math.random() * (maxStep - minStep + 1)));
+      if (steps.reduce((a, b) =&gt; a + b, 0) !== GENOME_LEN - READ_LEN) continue;
+      const genome = randomSeq(GENOME_LEN);
+      const starts = [0];
+      steps.forEach(s =&gt; starts.push(starts[starts.length - 1] + s));
+      const seqs = starts.map(s =&gt; genome.slice(s, s + READ_LEN));
+      let ok = new Set(seqs).size === seqs.length;
+      for (let i = 0; ok &amp;&amp; i &lt; N_READS; i++)
+        for (let j = 0; ok &amp;&amp; j &lt; N_READS; j++) {
+          if (i === j) continue;
+          const want = j === i + 1 ? READ_LEN - steps[i] : 0;
+          if (overlap(seqs[i], seqs[j]) !== want) ok = false;
+        }
+      if (ok) return seqs;
+    }
+  }
+
+  // ---------- State ----------
+  const state = {
+    reads: [], links: [], preview: null, ov: [], focus: null, msg: &quot;&quot;, drag: null,
+    k: 5, hover: null, pinned: null, counts: new Map(), fk: []
+  };
+  const allLinks = () =&gt; state.preview ? state.links.concat([state.preview]) : state.links;
+  const activeKmer = () =&gt; state.hover ?? state.pinned;
+
+  // ---------- Elements ----------
+  const kInput = document.getElementById(&quot;k&quot;);
+  const kOut = document.getElementById(&quot;k-out&quot;);
+  const statusEl = document.getElementById(&quot;status&quot;);
+  const fStatus = document.getElementById(&quot;f-status&quot;);
+  const tBody = document.getElementById(&quot;t-body&quot;);
+  const tWrap = document.getElementById(&quot;t-wrap&quot;);
+
+  // ---------- Groups (contigs) ----------
+  function groupOf(d) {
+    const seen = new Set([d]), q = [d];
+    while (q.length) {
+      const c = q.pop();
+      for (const l of state.links) {
+        const o = l.a === c ? l.b : l.b === c ? l.a : null;
+        if (o &amp;&amp; !seen.has(o)) { seen.add(o); q.push(o); }
+      }
+    }
+    return [...seen];
+  }
+  function countGroups() {
+    const seen = new Set(); let n = 0;
+    state.reads.forEach(r =&gt; { if (!seen.has(r)) { groupOf(r).forEach(x =&gt; seen.add(x)); n++; } });
+    return n;
+  }
+
+  // ======================================================================
+  // Sandbox (left)
+  // ======================================================================
+  const sb = d3.select(&quot;#sandbox&quot;).attr(&quot;viewBox&quot;, `0 0 ${W} ${SB_HEIGHT}`);
+
+  sb.append(&quot;defs&quot;).append(&quot;pattern&quot;).attr(&quot;id&quot;, &quot;dots&quot;).attr(&quot;width&quot;, CELL).attr(&quot;height&quot;, ROW_H)
+    .attr(&quot;patternUnits&quot;, &quot;userSpaceOnUse&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, SB_Y)
+    .append(&quot;circle&quot;).attr(&quot;cx&quot;, 1).attr(&quot;cy&quot;, 1).attr(&quot;r&quot;, 1).attr(&quot;fill&quot;, &quot;var(--line)&quot;);
+  sb.append(&quot;rect&quot;).attr(&quot;x&quot;, SB_X).attr(&quot;y&quot;, SB_Y).attr(&quot;width&quot;, SB_W).attr(&quot;height&quot;, SB_H)
+    .attr(&quot;rx&quot;, 2).attr(&quot;fill&quot;, &quot;var(--panel)&quot;).attr(&quot;opacity&quot;, .5)
+    .attr(&quot;stroke&quot;, &quot;var(--line)&quot;).attr(&quot;stroke-dasharray&quot;, &quot;5 4&quot;);
+  sb.append(&quot;rect&quot;).attr(&quot;x&quot;, SB_X).attr(&quot;y&quot;, SB_Y).attr(&quot;width&quot;, SB_W).attr(&quot;height&quot;, SB_H)
+    .attr(&quot;fill&quot;, &quot;url(#dots)&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  sb.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, SB_Y + SB_H + 22).attr(&quot;font-size&quot;, 11)
+    .attr(&quot;fill&quot;, &quot;var(--muted)&quot;)
+    .text(&quot;Reads snap together where one ends and another begins with the same bases. Click a read to focus it; double-click to detach.&quot;);
+
+  const linkLayer = sb.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const readLayer = sb.append(&quot;g&quot;);
+
+  function renderLinks() {
+    linkLayer.selectAll(&quot;*&quot;).remove();
+    allLinks().forEach(({ a, b, k }) =&gt; {
+      linkLayer.append(&quot;rect&quot;).attr(&quot;x&quot;, b.x).attr(&quot;width&quot;, k * CELL - 1)
+        .attr(&quot;y&quot;, Math.min(a.y, b.y) + RH / 2).attr(&quot;height&quot;, Math.abs(b.y - a.y)).attr(&quot;fill&quot;, &quot;var(--band)&quot;);
+      linkLayer.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;).attr(&quot;x&quot;, b.x - 8).attr(&quot;y&quot;, b.y + 14)
+        .attr(&quot;text-anchor&quot;, &quot;end&quot;).attr(&quot;font-size&quot;, 11).attr(&quot;font-weight&quot;, 600)
+        .attr(&quot;fill&quot;, &quot;var(--accent)&quot;).text(`${k} bp`);
+    });
+  }
+
+  function scatterPositions(n) {
+    for (;;) {
+      const out = [];
+      for (let tries = 0; out.length &lt; n &amp;&amp; tries &lt; 3000; tries++) {
+        const x = XMIN + Math.random() * (XMAX - XMIN), y = YMIN + Math.random() * (YMAX - YMIN);
+        if (out.every(o =&gt; Math.abs(o.x - x) &gt; READ_W + 10 || Math.abs(o.y - y) &gt; RH + 14)) out.push({ x, y });
+      }
+      if (out.length === n) return out;
+    }
+  }
+
+  function buildReads(seqs) {
+    readLayer.selectAll(&quot;*&quot;).remove();
+    state.reads = d3.shuffle(seqs.slice()).map((seq, i) =&gt; ({ id: i, seq, x: 0, y: 0, linked: false }));
+    state.ov = state.reads.map(a =&gt; state.reads.map(b =&gt; a === b ? 0 : overlap(a.seq, b.seq)));
+    state.links = []; state.preview = null; state.msg = &quot;&quot;;
+    state.focus = state.reads[0]; state.hover = null; state.pinned = null;
+    const pos = scatterPositions(state.reads.length);
+    state.reads.forEach((d, i) =&gt; {
+      d.x = pos[i].x; d.y = pos[i].y;
+      const g = readLayer.append(&quot;g&quot;).datum(d).attr(&quot;class&quot;, &quot;read&quot;)
+        .attr(&quot;transform&quot;, `translate(${d.x},${d.y})`)
+        .style(&quot;cursor&quot;, &quot;grab&quot;).style(&quot;touch-action&quot;, &quot;none&quot;);
+      d.g = g;
+      const letters = d.seq.split(&quot;&quot;);
+      g.selectAll(&quot;rect.base&quot;).data(letters).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+        .attr(&quot;x&quot;, (b, j) =&gt; j * CELL).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 2);
+      g.selectAll(&quot;text.b&quot;).data(letters).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+        .attr(&quot;x&quot;, (b, j) =&gt; j * CELL + CELL / 2 - .5).attr(&quot;y&quot;, 14)
+        .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).style(&quot;pointer-events&quot;, &quot;none&quot;).text(b =&gt; b);
+      g.append(&quot;rect&quot;).attr(&quot;class&quot;, &quot;outline&quot;).attr(&quot;width&quot;, READ_W - 1).attr(&quot;height&quot;, RH)
+        .attr(&quot;rx&quot;, 3).attr(&quot;fill&quot;, &quot;none&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+      g.on(&quot;dblclick&quot;, () =&gt; detach(d));
+      if (!reduce) g.attr(&quot;opacity&quot;, 0).transition(&quot;fade&quot;).delay(i * 40).duration(300).attr(&quot;opacity&quot;, 1);
+    });
+    drag(readLayer.selectAll(&quot;g.read&quot;));
+    recompute();
+  }
+
+  function moveTo(d, x, y, dur = 300, delay = 0) {
+    const ix = d3.interpolateNumber(d.x, x), iy = d3.interpolateNumber(d.y, y);
+    d.g.interrupt().transition().delay(delay).duration(reduce ? 0 : dur).ease(d3.easeCubicOut)
+      .attrTween(&quot;transform&quot;, () =&gt; t =&gt; { d.x = ix(t); d.y = iy(t); renderLinks(); return `translate(${d.x},${d.y})`; });
+  }
+  function setPos(d, x, y) { d.x = x; d.y = y; d.g.attr(&quot;transform&quot;, `translate(${x},${y})`); }
+
+  function covered(seq, hl) {
+    const c = new Set();
+    if (!hl) return c;
+    for (let j = 0; j + hl.length &lt;= seq.length; j++)
+      if (seq.startsWith(hl, j)) for (let i = 0; i &lt; hl.length; i++) c.add(j + i);
+    return c;
+  }
+
+  function paintRead(d) {
+    const cov = covered(d.seq, activeKmer());
+    d.g.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, (b, i) =&gt; cov.has(i) ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+    d.g.selectAll(&quot;text.b&quot;).attr(&quot;fill&quot;, (b, i) =&gt; `var(--${d.seq[i]})`)
+      .attr(&quot;font-weight&quot;, (b, i) =&gt; cov.has(i) ? 800 : 600);
+    const isFocus = d === state.focus;
+    d.g.select(&quot;rect.outline&quot;)
+      .attr(&quot;stroke&quot;, isFocus ? &quot;var(--text)&quot; : d.linked ? &quot;var(--accent)&quot; : &quot;var(--read-edge)&quot;)
+      .attr(&quot;stroke-width&quot;, isFocus ? 2 : d.linked ? 1.5 : 1);
+  }
+
+  function paintSandbox() {
+    state.reads.forEach(d =&gt; { d.linked = false; });
+    allLinks().forEach(l =&gt; { l.a.linked = l.b.linked = true; });
+    state.reads.forEach(paintRead);
+    renderLinks();
+  }
+
+  // ---------- Snapping ----------
+  function fitsAfterShift(members, sx, sy) {
+    return members.every(m =&gt; m.x + sx &gt;= XMIN - .5 &amp;&amp; m.x + sx &lt;= XMAX + .5 &amp;&amp; m.y + sy &gt;= YMIN - .5 &amp;&amp; m.y + sy &lt;= YMAX + .5);
+  }
+  function findSnap(members) {
+    const inGroup = new Set(members);
+    let best = null;
+    for (const m of members) for (const r of state.reads) {
+      if (inGroup.has(r)) continue;
+      const kAfter = state.ov[r.id][m.id], kBefore = state.ov[m.id][r.id];
+      const cands = [];
+      if (kAfter) cands.push({ a: r, b: m, k: kAfter, tx: r.x + (READ_LEN - kAfter) * CELL, ty: r.y + ROW_H });
+      if (kBefore) cands.push({ a: m, b: r, k: kBefore, tx: r.x - (READ_LEN - kBefore) * CELL, ty: r.y - ROW_H });
+      for (const c of cands) {
+        const sx = c.tx - m.x, sy = c.ty - m.y, dist = Math.hypot(sx, sy);
+        if (dist &lt; SNAP &amp;&amp; (!best || dist &lt; best.dist) &amp;&amp; fitsAfterShift(members, sx, sy)) best = { ...c, sx, sy, dist };
+      }
+    }
+    return best;
+  }
+  function linkAligned(d) {
+    for (let again = true; again;) {
+      again = false;
+      const members = new Set(groupOf(d));
+      outer: for (const m of members) for (const r of state.reads) {
+        if (members.has(r)) continue;
+        const kAfter = state.ov[r.id][m.id], kBefore = state.ov[m.id][r.id];
+        if (kAfter &amp;&amp; Math.abs(m.x - (r.x + (READ_LEN - kAfter) * CELL)) &lt; .5 &amp;&amp; Math.abs(m.y - (r.y + ROW_H)) &lt; .5) {
+          state.links.push({ a: r, b: m, k: kAfter }); again = true; break outer;
+        }
+        if (kBefore &amp;&amp; Math.abs(m.x - (r.x - (READ_LEN - kBefore) * CELL)) &lt; .5 &amp;&amp; Math.abs(m.y - (r.y - ROW_H)) &lt; .5) {
+          state.links.push({ a: m, b: r, k: kBefore }); again = true; break outer;
+        }
+      }
+    }
+  }
+  function detach(d) {
+    if (!state.links.some(l =&gt; l.a === d || l.b === d)) return;
+    state.links = state.links.filter(l =&gt; l.a !== d &amp;&amp; l.b !== d);
+    state.msg = &quot;Detached.&quot;;
+    paintSandbox(); updateStatus();
+  }
+
+  // ---------- Dragging ----------
+  function onStart(event, d) {
+    const members = groupOf(d);
+    members.forEach(m =&gt; { m.g.interrupt(); m.g.raise(); m.sx = m.x; m.sy = m.y; });
+    state.drag = { d, members, x0: d.x, y0: d.y, moved: false };
+  }
+  function onDrag(event, d) {
+    const dr = state.drag;
+    if (!dr) return;
+    if (!dr.moved) { dr.moved = true; dr.members.forEach(m =&gt; m.g.classed(&quot;dragging&quot;, true).style(&quot;cursor&quot;, &quot;grabbing&quot;)); }
+    const xs = dr.members.map(m =&gt; m.sx), ys = dr.members.map(m =&gt; m.sy);
+    const dx = clamp(event.x - dr.x0, XMIN - Math.min(...xs), XMAX - Math.max(...xs));
+    const dy = clamp(event.y - dr.y0, YMIN - Math.min(...ys), YMAX - Math.max(...ys));
+    dr.members.forEach(m =&gt; setPos(m, m.sx + dx, m.sy + dy));
+    const snap = findSnap(dr.members);
+    if (snap) {
+      dr.members.forEach(m =&gt; setPos(m, m.x + snap.sx, m.y + snap.sy));
+      state.preview = { a: snap.a, b: snap.b, k: snap.k };
+    } else state.preview = null;
+    paintSandbox();
+  }
+  function onEnd(event, d) {
+    const dr = state.drag;
+    state.drag = null;
+    if (!dr) return;
+    if (!dr.moved) { setFocus(d); return; }          // a click, not a drag
+    dr.members.forEach(m =&gt; m.g.classed(&quot;dragging&quot;, false).style(&quot;cursor&quot;, &quot;grab&quot;));
+    if (state.preview) {
+      const p = state.preview;
+      state.preview = null;
+      state.links.push({ a: p.a, b: p.b, k: p.k });
+      linkAligned(d);
+      state.msg = `Joined on a ${p.k} bp overlap.`;
+    } else state.msg = &quot;&quot;;
+    paintSandbox(); updateStatus();
+  }
+  const drag = d3.drag().container(readLayer.node()).on(&quot;start&quot;, onStart).on(&quot;drag&quot;, onDrag).on(&quot;end&quot;, onEnd);
+
+  // ======================================================================
+  // Focus read and its k-mers (left, below the sandbox)
+  // ======================================================================
+  const fs = d3.select(&quot;#focus&quot;);
+  const fBand = fs.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const fRuler = fs.append(&quot;g&quot;);
+  const fRead = fs.append(&quot;g&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+  const fKmers = fs.append(&quot;g&quot;);
+
+  function buildFocus() {
+    const seq = state.focus.seq, k = state.k, letters = seq.split(&quot;&quot;);
+    fRuler.selectAll(&quot;*&quot;).remove();
+    const ticks = d3.range(letters.length).filter(i =&gt; i === 0 || (i + 1) % 5 === 0);
+    fRuler.selectAll(&quot;line&quot;).data(ticks).join(&quot;line&quot;)
+      .attr(&quot;x1&quot;, i =&gt; M + i * CELL + CELL / 2).attr(&quot;x2&quot;, i =&gt; M + i * CELL + CELL / 2)
+      .attr(&quot;y1&quot;, F_READ_Y - 5).attr(&quot;y2&quot;, F_READ_Y - 1).attr(&quot;stroke&quot;, &quot;var(--muted)&quot;);
+    fRuler.selectAll(&quot;text&quot;).data(ticks).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;ui&quot;)
+      .attr(&quot;x&quot;, i =&gt; M + i * CELL + CELL / 2).attr(&quot;y&quot;, F_READ_Y - 8).attr(&quot;text-anchor&quot;, &quot;middle&quot;)
+      .attr(&quot;font-size&quot;, 9).attr(&quot;fill&quot;, &quot;var(--muted)&quot;).text(i =&gt; i + 1);
+
+    fRead.selectAll(&quot;*&quot;).remove();
+    fRead.selectAll(&quot;rect.base&quot;).data(letters).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+      .attr(&quot;x&quot;, (b, i) =&gt; M + i * CELL).attr(&quot;y&quot;, F_READ_Y).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 2);
+    fRead.selectAll(&quot;text.b&quot;).data(letters).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+      .attr(&quot;x&quot;, (b, i) =&gt; M + i * CELL + CELL / 2 - .5).attr(&quot;y&quot;, F_READ_Y + 14)
+      .attr(&quot;text-anchor&quot;, &quot;middle&quot;).attr(&quot;font-size&quot;, 13).attr(&quot;fill&quot;, b =&gt; `var(--${b})`).text(b =&gt; b);
+    fRead.append(&quot;rect&quot;).attr(&quot;x&quot;, M).attr(&quot;y&quot;, F_READ_Y).attr(&quot;width&quot;, letters.length * CELL - 1)
+      .attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 3).attr(&quot;fill&quot;, &quot;none&quot;).attr(&quot;stroke&quot;, &quot;var(--text)&quot;).attr(&quot;stroke-width&quot;, 2);
+
+    state.fk = d3.range(seq.length - k + 1).map(i =&gt; ({ i, s: seq.slice(i, i + k) }));
+    fKmers.selectAll(&quot;*&quot;).remove();
+    state.fk.forEach((d, n) =&gt; {
+      const g = fKmers.append(&quot;g&quot;).datum(d).attr(&quot;class&quot;, &quot;kmer&quot;)
+        .attr(&quot;transform&quot;, `translate(${M + d.i * CELL},${F_KTOP + d.i * ROW_H})`)
+        .attr(&quot;tabindex&quot;, 0).attr(&quot;role&quot;, &quot;img&quot;)
+        .attr(&quot;aria-label&quot;, `k-mer ${d.i + 1}: ${d.s}, appears ${state.counts.get(d.s)} times across all reads`);
+      d.g = g;
+      const ls = d.s.split(&quot;&quot;);
+      g.selectAll(&quot;rect.base&quot;).data(ls).join(&quot;rect&quot;).attr(&quot;class&quot;, &quot;base&quot;)
+        .attr(&quot;x&quot;, (b, j) =&gt; j * CELL).attr(&quot;width&quot;, CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;rx&quot;, 2);
+      g.selectAll(&quot;text.b&quot;).data(ls).join(&quot;text&quot;).attr(&quot;class&quot;, &quot;b&quot;)
+        .attr(&quot;x&quot;, (b, j) =&gt; j * CELL + CELL / 2 - .5).attr(&quot;y&quot;, 14).attr(&quot;text-anchor&quot;, &quot;middle&quot;)
+        .attr(&quot;font-size&quot;, 13).attr(&quot;font-weight&quot;, 600).attr(&quot;fill&quot;, b =&gt; `var(--${b})`)
+        .style(&quot;pointer-events&quot;, &quot;none&quot;).text(b =&gt; b);
+      g.append(&quot;rect&quot;).attr(&quot;class&quot;, &quot;outline&quot;).attr(&quot;width&quot;, k * CELL - 1).attr(&quot;height&quot;, RH)
+        .attr(&quot;rx&quot;, 3).attr(&quot;fill&quot;, &quot;none&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+      g.append(&quot;text&quot;).attr(&quot;class&quot;, &quot;tag ui&quot;).attr(&quot;x&quot;, k * CELL + 7).attr(&quot;y&quot;, 14)
+        .attr(&quot;font-size&quot;, 11).attr(&quot;font-weight&quot;, 600).attr(&quot;fill&quot;, &quot;var(--accent)&quot;).style(&quot;pointer-events&quot;, &quot;none&quot;);
+      g.append(&quot;rect&quot;).attr(&quot;width&quot;, k * CELL - 1).attr(&quot;height&quot;, RH).attr(&quot;fill&quot;, &quot;transparent&quot;);
+      g.on(&quot;pointerenter&quot;, () =&gt; setHover(d.s))
+       .on(&quot;pointerleave&quot;, () =&gt; setHover(null))
+       .on(&quot;focus&quot;, () =&gt; setHover(d.s))
+       .on(&quot;blur&quot;, () =&gt; setHover(null))
+       .on(&quot;click&quot;, () =&gt; togglePin(d.s))
+       .on(&quot;keydown&quot;, ev =&gt; { if (ev.key === &quot;Enter&quot; || ev.key === &quot; &quot;) { ev.preventDefault(); togglePin(d.s); } });
+      if (!reduce) g.attr(&quot;opacity&quot;, 0).transition().delay(Math.min(n * 10, 250)).duration(200).attr(&quot;opacity&quot;, 1);
+    });
+    fs.attr(&quot;viewBox&quot;, `0 0 ${W} ${F_KTOP + state.fk.length * ROW_H + 8}`);
+    const L = seq.length, n = state.fk.length;
+    fStatus.innerHTML = `&lt;b style=&quot;font-weight:600;color:var(--text)&quot;&gt;${L} &amp;minus; ${k} + 1 = ${n} ${n === 1 ? &quot;k-mer&quot; : &quot;k-mers&quot;}&lt;/b&gt;`;
+  }
+
+  function paintFocus() {
+    const hl = activeKmer();
+    state.fk.forEach(d =&gt; {
+      const hit = d.s === hl, n = state.counts.get(d.s);
+      d.g.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, hit ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+      d.g.select(&quot;rect.outline&quot;).attr(&quot;stroke&quot;, hit ? &quot;var(--accent)&quot; : &quot;var(--read-edge)&quot;).attr(&quot;stroke-width&quot;, hit ? 1.5 : 1);
+      d.g.select(&quot;text.tag&quot;).text(n &gt; 1 ? `×${n}` : &quot;&quot;);
+    });
+    const cov = covered(state.focus.seq, hl);
+    fRead.selectAll(&quot;rect.base&quot;).attr(&quot;fill&quot;, (b, i) =&gt; cov.has(i) ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+    fRead.selectAll(&quot;text.b&quot;).attr(&quot;font-weight&quot;, (b, i) =&gt; cov.has(i) ? 800 : 600);
+
+    fBand.selectAll(&quot;*&quot;).remove();
+    if (hl) {
+      const first = state.fk.find(d =&gt; d.s === hl);
+      if (first) fBand.append(&quot;rect&quot;).attr(&quot;x&quot;, M + first.i * CELL).attr(&quot;width&quot;, state.k * CELL - 1)
+        .attr(&quot;y&quot;, F_READ_Y + RH / 2).attr(&quot;height&quot;, F_KTOP + first.i * ROW_H - F_READ_Y).attr(&quot;fill&quot;, &quot;var(--band)&quot;);
+    }
+  }
+
+  // ======================================================================
+  // Hash table (right)
+  // ======================================================================
+  function computeCounts() {
+    const k = state.k, counts = new Map();
+    state.reads.forEach(r =&gt; {
+      for (let i = 0; i + k &lt;= r.seq.length; i++) {
+        const s = r.seq.slice(i, i + k);
+        counts.set(s, (counts.get(s) || 0) + 1);
+      }
+    });
+    state.counts = counts;
+  }
+
+  function buildTable() {
+    const rows = [...state.counts].sort((a, b) =&gt; b[1] - a[1] || (a[0] &lt; b[0] ? -1 : 1));
+    const max = rows.length ? rows[0][1] : 1;
+    tBody.innerHTML = rows.map(([s, n]) =&gt;
+      `&lt;tr tabindex=&quot;0&quot; data-k=&quot;${s}&quot;&gt;&lt;td class=&quot;km&quot;&gt;${s.split(&quot;&quot;).map(b =&gt; `&lt;span class=&quot;${b}&quot;&gt;${b}&lt;/span&gt;`).join(&quot;&quot;)}&lt;/td&gt;` +
+      `&lt;td class=&quot;ct&quot;&gt;&lt;span class=&quot;bar&quot; style=&quot;width:${Math.max(6, Math.round(n / max * 56))}px&quot;&gt;&lt;/span&gt;${n}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;);
+
+    const unique = rows.length, total = state.reads.length * (READ_LEN - state.k + 1);
+    const shared = rows.filter(r =&gt; r[1] &gt; 1).length;
+    document.getElementById(&quot;t-label&quot;).textContent = `Hash table · k = ${state.k}`;
+    document.getElementById(&quot;t-big&quot;).textContent = `${unique} unique`;
+    document.getElementById(&quot;t-sub&quot;).textContent =
+      `${unique === 1 ? &quot;k-mer&quot; : &quot;k-mers&quot;} from ${total} in total across ${state.reads.length} reads · ${shared} seen more than once`;
+  }
+
+  function paintTable() {
+    const hl = activeKmer();
+    const inFocus = new Set(state.fk.map(d =&gt; d.s));
+    tBody.querySelectorAll(&quot;tr&quot;).forEach(tr =&gt; {
+      const s = tr.dataset.k;
+      tr.classList.toggle(&quot;hit&quot;, s === hl);
+      tr.classList.toggle(&quot;infocus&quot;, s !== hl &amp;&amp; inFocus.has(s));
+    });
+  }
+
+  function scrollRowIntoView(s) {
+    const tr = tBody.querySelector(`tr[data-k=&quot;${s}&quot;]`);
+    if (!tr) return;
+    const head = tWrap.querySelector(&quot;thead&quot;).offsetHeight;
+    const top = tr.offsetTop, bottom = top + tr.offsetHeight;
+    if (top - head &lt; tWrap.scrollTop) tWrap.scrollTop = top - head;
+    else if (bottom &gt; tWrap.scrollTop + tWrap.clientHeight) tWrap.scrollTop = bottom - tWrap.clientHeight;
+  }
+
+  // Hovering or clicking a row works the same as on a k-mer in the focus read
+  tBody.addEventListener(&quot;pointerover&quot;, e =&gt; { const tr = e.target.closest(&quot;tr&quot;); if (tr) setHover(tr.dataset.k, false); });
+  tBody.addEventListener(&quot;pointerleave&quot;, () =&gt; setHover(null));
+  tBody.addEventListener(&quot;focusin&quot;, e =&gt; { const tr = e.target.closest(&quot;tr&quot;); if (tr) setHover(tr.dataset.k, false); });
+  tBody.addEventListener(&quot;focusout&quot;, () =&gt; setHover(null));
+  tBody.addEventListener(&quot;click&quot;, e =&gt; { const tr = e.target.closest(&quot;tr&quot;); if (tr) togglePin(tr.dataset.k, false); });
+  tBody.addEventListener(&quot;keydown&quot;, e =&gt; {
+    const tr = e.target.closest(&quot;tr&quot;);
+    if (tr &amp;&amp; (e.key === &quot;Enter&quot; || e.key === &quot; &quot;)) { e.preventDefault(); togglePin(tr.dataset.k, false); }
+  });
+
+  // ======================================================================
+  // Shared updates
+  // ======================================================================
+  function paintAll() { paintSandbox(); paintFocus(); paintTable(); }
+
+  function setHover(s, scroll = true) {
+    state.hover = s;
+    paintAll();
+    if (s &amp;&amp; scroll) scrollRowIntoView(s);
+  }
+  function togglePin(s, scroll = true) {
+    state.pinned = state.pinned === s ? null : s;
+    paintAll();
+    if (state.pinned &amp;&amp; scroll) scrollRowIntoView(s);
+  }
+  function setFocus(d) {
+    if (state.focus === d) return;
+    state.focus = d; state.hover = null;
+    buildFocus(); paintAll();
+  }
+
+  function updateStatus() {
+    const c = countGroups();
+    const stats = `${state.reads.length} reads · ${c} ${c === 1 ? &quot;contig&quot; : &quot;contigs&quot;}`;
+    statusEl.innerHTML = state.msg ? `${state.msg} &lt;b&gt;${stats}&lt;/b&gt;` : `&lt;b&gt;${stats}&lt;/b&gt;`;
+  }
+
+  function recompute() {
+    computeCounts(); buildTable(); buildFocus(); paintAll(); updateStatus();
+  }
+
+  function setK(k) {
+    state.k = clamp(k, 1, READ_LEN);
+    kInput.value = state.k; kOut.textContent = state.k;
+    state.hover = null; state.pinned = null;
+    recompute();
+  }
+
+  // ---------- Controls ----------
+  function autoAssemble() {
+    const reads = state.reads, pairs = [];
+    reads.forEach(a =&gt; reads.forEach(b =&gt; { const k = state.ov[a.id][b.id]; if (k) pairs.push({ a, b, k }); }));
+    pairs.sort((p, q) =&gt; q.k - p.k);
+    const next = new Map(), prev = new Map(), root = new Map(reads.map(r =&gt; [r, r]));
+    const find = r =&gt; { while (root.get(r) !== r) r = root.get(r); return r; };
+    const links = [];
+    pairs.forEach(p =&gt; {
+      if (next.has(p.a) || prev.has(p.b) || find(p.a) === find(p.b)) return;
+      next.set(p.a, p.b); prev.set(p.b, p.a); root.set(find(p.a), find(p.b)); links.push(p);
+    });
+    state.links = links; state.preview = null;
+
+    const chains = reads.filter(r =&gt; !prev.has(r)).map(h =&gt; {
+      const c = [h]; while (next.has(c[c.length - 1])) c.push(next.get(c[c.length - 1])); return c;
+    }).sort((p, q) =&gt; q.length - p.length);
+    const rows = chains.reduce((s, c) =&gt; s + c.length, 0) + chains.length - 1;
+    let y = clamp(SB_Y + (SB_H - rows * ROW_H) / 2, YMIN, YMAX), n = 0;
+    chains.forEach(chain =&gt; {
+      let x = 0; const cols = [0];
+      for (let i = 1; i &lt; chain.length; i++) { x += READ_LEN - state.ov[chain[i - 1].id][chain[i].id]; cols.push(x); }
+      const width = cols[cols.length - 1] * CELL + READ_W;
+      const x0 = clamp(SB_X + (SB_W - width) / 2, XMIN, XMAX);
+      chain.forEach((r, i) =&gt; moveTo(r, clamp(x0 + cols[i] * CELL, XMIN, XMAX), clamp(y + i * ROW_H, YMIN, YMAX), 500, n++ * 60));
+      y += (chain.length + 1) * ROW_H;
+    });
+    state.msg = &quot;Auto-assembled by joining the longest overlaps first.&quot;;
+    paintSandbox(); updateStatus();
+  }
+
+  function scatter() {
+    state.links = []; state.preview = null; state.msg = &quot;&quot;;
+    const pos = scatterPositions(state.reads.length);
+    state.reads.forEach((d, i) =&gt; moveTo(d, pos[i].x, pos[i].y, 450, i * 30));
+    paintSandbox(); updateStatus();
+  }
+
+  kInput.addEventListener(&quot;input&quot;, () =&gt; setK(+kInput.value));
+  document.getElementById(&quot;k-minus&quot;).addEventListener(&quot;click&quot;, () =&gt; setK(state.k - 1));
+  document.getElementById(&quot;k-plus&quot;).addEventListener(&quot;click&quot;, () =&gt; setK(state.k + 1));
+  document.getElementById(&quot;btn-auto&quot;).addEventListener(&quot;click&quot;, autoAssemble);
+  document.getElementById(&quot;btn-scatter&quot;).addEventListener(&quot;click&quot;, scatter);
+  document.getElementById(&quot;btn-new&quot;).addEventListener(&quot;click&quot;, () =&gt; buildReads(buildSet()));
+
+  // ---------- Go ----------
+  buildReads(buildSet());
+})();
+&lt;/script&gt;
+&lt;script&gt;
+(function () {
+  function post() {
+    try { parent.postMessage({ type: &quot;rm-embed-height&quot;, height: Math.ceil(document.body.getBoundingClientRect().height) }, &quot;*&quot;); } catch (e) {}
+  }
+  window.addEventListener(&quot;load&quot;, post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  post();
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+        </div>
+
+        <p>From this hash table, we can count how many times a k-mer shows up in the sequence reads, and we can expunge
+          k-mers that are unique among the reads (if a k-mer is unique in the dataset, then we almost surely know that
+          it most likely was derived from an error-prone read). The size of the k-mers can also inform what type of
+          genome features we can expect. If a genome was sequenced at a certain coverage, say 30x, then we expect around
+          30 counts of a unique k-mer to show up. If we see 60 counts or even higher in the same example, then this
+          gives us a clue that the genome might have some redundant sequences that the reads pick up from.</p>
+
+        <h2>The De Bruijn Graph</h2>
+
+        <p>Now that we have our list of k-mers, we can start to disentangle how the k-mers can be utilized to recreate a
+          currently hidden genome. Similar to SCS, we can exploit the overlapping of the computed k-mers to know which
+          k-mers are naturally connected. K-mers overlap using a k-mer prefix of length (k-1) and a k-mer suffix of
+          length (k-1), so if we had 7-mers, then the prefix and suffix would be 6-mers each. Based on the k-mers that
+          we have below, we can see how the reads lead to these prefixes and suffixes:</p>
+
+        <!-- WIDGET: kmer_prefix_suffix_table (source: kmer_hash_table_pre_suff.html) -->
+        <div class="rm-widget embed" id="widget-kmer_prefix_suffix_table">
+          <iframe title="Interactive: hash table and prefix and suffix table of the k-mers" loading="lazy" scrolling="no"
+            style="height:1100px" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;K-mer hash table&lt;/title&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;style&gt;
+  /* Design tokens from The Microbialist style guide */
+  :root {
+    color-scheme: light;
+    --bg: #f6efdf;        /* creamy parchment */
+    --text: #000000;
+    --muted: #5c574c;
+    --line: #e0d8c1;
+    --accent: #2a44ff;    /* royal blue: the selected k-mer */
+    --tint: #ece4cf;
+    --font-body: Georgia, &quot;Times New Roman&quot;, serif;
+    --font-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif;
+    --font-mono: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace;
+
+    --panel: var(--tint);
+    --read: #fffaf0;
+    --read-edge: #bfb391;
+    --ovl: #d3d9ff;
+    --band: rgba(42, 68, 255, .12);
+    --A: #2d7a4f; --C: #a8530f; --G: #6b4c9a; --T: #1f7a7a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body); font-size: 1.125rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    padding: 1.25rem;
+  }
+  .widget { max-width: 1040px; margin: 0 auto; }
+  .A { color: var(--A); } .C { color: var(--C); } .G { color: var(--G); } .T { color: var(--T); }
+
+  /* Controls */
+  .controls { display: flex; align-items: center; gap: .6rem; margin: 0 0 1.25rem; max-width: 460px; }
+  .controls button {
+    font: 500 1rem/1 var(--font-ui); padding: .8rem 1rem; min-width: 2.75rem; border-radius: 2px; cursor: pointer;
+    border: 1px solid var(--text); background: transparent; color: var(--text);
+  }
+  .controls button:hover { background: var(--tint); }
+  .controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .controls label, .plabel { font: 500 .75rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .controls input[type=&quot;range&quot;] { flex: 1 1 140px; min-width: 90px; accent-color: var(--accent); }
+  .controls output { font: 600 1rem/1 var(--font-ui); min-width: 2.2rem; }
+
+  .plabel { margin: 0 0 .55rem; }
+  .section { margin: 0 0 1.5rem; }
+
+  /* Reads diagram */
+  .stage { overflow-x: auto; border: 1px solid var(--line); border-radius: 2px; padding: 6px 4px 2px; }
+  svg { display: block; width: 100%; min-width: 520px; height: auto; user-select: none; -webkit-user-select: none; }
+  svg text { font-family: var(--font-mono); }
+  svg text.ui { font-family: var(--font-ui); }
+
+  /* K-mers of each read */
+  .rk { display: flex; gap: .75rem; align-items: flex-start; border-bottom: 1px solid var(--line); padding: .45rem 0 .1rem; }
+  .rk:first-child { border-top: 1px solid var(--line); }
+  .rk .rl { flex: none; width: 4.5rem; padding-top: .5rem; font: 500 .75rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .rk .chips { display: flex; flex-wrap: wrap; }
+  .chip {
+    font: 700 .9rem/1 var(--font-mono); letter-spacing: .08em; padding: .38rem .5rem; margin: 0 .35rem .35rem 0;
+    border: 1px solid var(--read-edge); border-radius: 3px; background: var(--read); cursor: pointer; outline: none;
+  }
+  .chip.hit { background: var(--ovl); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .chip:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+
+  /* Summary */
+  .summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: 0 0 1rem; }
+  .big { font: 700 2.5rem/1.1 var(--font-body); letter-spacing: -.01em; margin: 0; }
+  .sub { font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: 0; }
+
+  /* Tables */
+  .tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+  @media (max-width: 860px) { .tables { grid-template-columns: minmax(0, 1fr); } }
+  .panel { border: 1px solid var(--line); border-radius: 2px; padding: 1rem 0 0; }
+  .panel .plabel { padding: 0 1rem; margin: 0 0 .15rem; }
+  .panel .note { padding: 0 1rem; margin: 0 0 .8rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); }
+  .t-wrap { max-height: 440px; overflow: auto; border-top: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    position: sticky; top: 0; background: var(--bg); text-align: left; padding: .55rem .5rem;
+    font: 500 .7rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    border-bottom: 1px solid var(--line);
+  }
+  thead th:first-child, tbody td:first-child { padding-left: 1rem; }
+  tbody tr { border-bottom: 1px solid var(--line); cursor: pointer; outline: none; }
+  tbody td { padding: .3rem .5rem; }
+  td.km { font: 700 .9rem/1.4 var(--font-mono); letter-spacing: .08em; white-space: nowrap; }
+  td.ct { font: 600 .85rem/1.4 var(--font-ui); white-space: nowrap; }
+  td.ct .bar { display: inline-block; height: 8px; margin-right: 8px; background: var(--muted); }
+  tr.hit { background: var(--ovl); box-shadow: inset 3px 0 0 var(--accent); }
+  tr.hit .bar { background: var(--accent); }
+  tr.link { background: var(--band); }
+  tbody tr:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: 1rem 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+&lt;/style&gt;
+&lt;style&gt;html,body{margin:0}body{padding:.25rem 0 .5rem !important;overflow:hidden}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;widget&quot;&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;label for=&quot;k&quot;&gt;k&lt;/label&gt;
+    &lt;button id=&quot;k-minus&quot; type=&quot;button&quot; aria-label=&quot;Decrease k&quot;&gt;&amp;minus;&lt;/button&gt;
+    &lt;input id=&quot;k&quot; type=&quot;range&quot; min=&quot;2&quot; max=&quot;12&quot; value=&quot;7&quot;&gt;
+    &lt;button id=&quot;k-plus&quot; type=&quot;button&quot; aria-label=&quot;Increase k&quot;&gt;+&lt;/button&gt;
+    &lt;output id=&quot;k-out&quot; for=&quot;k&quot;&gt;7&lt;/output&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;section&quot;&gt;
+    &lt;p class=&quot;plabel&quot;&gt;Six reads, overlapped into a genome&lt;/p&gt;
+    &lt;div class=&quot;stage&quot;&gt;&lt;svg id=&quot;reads&quot; role=&quot;img&quot; aria-label=&quot;Six overlapping reads aligned under the genome they come from&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;section&quot;&gt;
+    &lt;p class=&quot;plabel&quot; id=&quot;rk-label&quot;&gt;&lt;/p&gt;
+    &lt;div id=&quot;rk&quot;&gt;&lt;/div&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;summary&quot;&gt;
+    &lt;p class=&quot;big&quot; id=&quot;big&quot;&gt;&lt;/p&gt;
+    &lt;p class=&quot;sub&quot; id=&quot;sub&quot;&gt;&lt;/p&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;tables&quot;&gt;
+    &lt;section class=&quot;panel&quot; aria-label=&quot;Hash table of k-mer counts&quot;&gt;
+      &lt;p class=&quot;plabel&quot;&gt;Hash table&lt;/p&gt;
+      &lt;p class=&quot;note&quot;&gt;Each unique k-mer is a key; the value is how many times it appears across all reads.&lt;/p&gt;
+      &lt;div class=&quot;t-wrap&quot;&gt;
+        &lt;table&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th&gt;k-mer&lt;/th&gt;&lt;th&gt;Count&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody id=&quot;hash-body&quot;&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;panel&quot; aria-label=&quot;Prefix and suffix of each unique k-mer&quot;&gt;
+      &lt;p class=&quot;plabel&quot;&gt;Prefix and suffix&lt;/p&gt;
+      &lt;p class=&quot;note&quot; id=&quot;ps-note&quot;&gt;&lt;/p&gt;
+      &lt;div class=&quot;t-wrap&quot;&gt;
+        &lt;table&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th&gt;k-mer&lt;/th&gt;&lt;th&gt;Prefix&lt;/th&gt;&lt;th&gt;Suffix&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody id=&quot;ps-body&quot;&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;legend&quot;&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--ovl);border:1px solid var(--accent)&quot;&gt;&lt;/i&gt;Selected k-mer, wherever it occurs&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--band);border:1px solid var(--line)&quot;&gt;&lt;/i&gt;Prefix/suffix table: its suffix is this k-mer&#x27;s prefix, or its prefix is this k-mer&#x27;s suffix&lt;/span&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  // ---------- The example: a genome and six overlapping reads taken from it ----------
+  const GENOME = &quot;ATGAACTGGAGTCTACGATGAGTGTACGAACGTC&quot;;
+  const READ_LEN = 12;
+  const STARTS = [0, 4, 9, 13, 18, 22];
+  const READS = STARTS.map(s =&gt; GENOME.slice(s, s + READ_LEN));
+  const OVERLAPS = STARTS.slice(1).map((s, i) =&gt; STARTS[i] + READ_LEN - s);   // 8, 7, 8, 7, 8
+
+  const MIN_K = 2, MAX_K = READ_LEN;
+  const state = { k: 7, hover: null, pinned: null, kmers: [], counts: new Map(), unique: [] };
+  const colored = s =&gt; s.split(&quot;&quot;).map(b =&gt; `&lt;span class=&quot;${b}&quot;&gt;${b}&lt;/span&gt;`).join(&quot;&quot;);
+  const $ = id =&gt; document.getElementById(id);
+
+  // ---------- Reads diagram (static SVG; highlights are painted on top) ----------
+  const CELL = 17, M = 20, RH = 19, ROW_H = 24;
+  const W = M * 2 + GENOME.length * CELL;
+  const GY = 22, RY0 = GY + RH + 30;
+  const H = RY0 + READS.length * ROW_H + 6;
+  const NS = &quot;http://www.w3.org/2000/svg&quot;;
+
+  function cells(seq, x0, y, tag) {
+    return seq.split(&quot;&quot;).map((b, j) =&gt;
+      `&lt;rect class=&quot;c&quot; data-t=&quot;${tag}&quot; data-j=&quot;${j}&quot; x=&quot;${x0 + j * CELL}&quot; y=&quot;${y}&quot; width=&quot;${CELL - 1}&quot; height=&quot;${RH}&quot; rx=&quot;2&quot; fill=&quot;var(--read)&quot;/&gt;` +
+      `&lt;text class=&quot;b&quot; data-t=&quot;${tag}&quot; data-j=&quot;${j}&quot; x=&quot;${x0 + j * CELL + CELL / 2 - .5}&quot; y=&quot;${y + 14}&quot; text-anchor=&quot;middle&quot; font-size=&quot;13&quot; font-weight=&quot;600&quot; fill=&quot;var(--${b})&quot;&gt;${b}&lt;/text&gt;`
+    ).join(&quot;&quot;) +
+    `&lt;rect x=&quot;${x0}&quot; y=&quot;${y}&quot; width=&quot;${seq.length * CELL - 1}&quot; height=&quot;${RH}&quot; rx=&quot;3&quot; fill=&quot;none&quot; stroke=&quot;var(--read-edge)&quot;/&gt;`;
+  }
+
+  function buildDiagram() {
+    const svg = $(&quot;reads&quot;);
+    svg.setAttribute(&quot;viewBox&quot;, `0 0 ${W} ${H}`);
+    let html = `&lt;text class=&quot;ui&quot; x=&quot;${M}&quot; y=&quot;12&quot; font-size=&quot;11&quot; fill=&quot;var(--muted)&quot;&gt;Genome · ${GENOME.length} bases&lt;/text&gt;`;
+    html += cells(GENOME, M, GY, &quot;g&quot;);
+    html += `&lt;text class=&quot;ui&quot; x=&quot;${M}&quot; y=&quot;${RY0 - 8}&quot; font-size=&quot;11&quot; fill=&quot;var(--muted)&quot;&gt;Reads · ${READ_LEN} bases each&lt;/text&gt;`;
+    // bands and labels showing how neighbouring reads overlap
+    OVERLAPS.forEach((ov, i) =&gt; {
+      const x = M + STARTS[i + 1] * CELL;
+      html += `&lt;rect x=&quot;${x}&quot; y=&quot;${RY0 + i * ROW_H + RH / 2}&quot; width=&quot;${ov * CELL - 1}&quot; height=&quot;${ROW_H}&quot; fill=&quot;var(--band)&quot;/&gt;`;
+      html += `&lt;text class=&quot;ui&quot; x=&quot;${x - 8}&quot; y=&quot;${RY0 + (i + 1) * ROW_H + 14}&quot; text-anchor=&quot;end&quot; font-size=&quot;11&quot; font-weight=&quot;600&quot; fill=&quot;var(--accent)&quot;&gt;${ov} bp&lt;/text&gt;`;
+    });
+    READS.forEach((r, i) =&gt; { html += cells(r, M + STARTS[i] * CELL, RY0 + i * ROW_H, &quot;r&quot; + i); });
+    svg.innerHTML = html;
+  }
+
+  function covered(seq, hl) {
+    const c = new Set();
+    if (!hl) return c;
+    for (let j = 0; j + hl.length &lt;= seq.length; j++)
+      if (seq.startsWith(hl, j)) for (let i = 0; i &lt; hl.length; i++) c.add(j + i);
+    return c;
+  }
+
+  function paintDiagram(hl) {
+    const sets = { g: covered(GENOME, hl) };
+    READS.forEach((r, i) =&gt; { sets[&quot;r&quot; + i] = covered(r, hl); });
+    const svg = $(&quot;reads&quot;);
+    svg.querySelectorAll(&quot;rect.c&quot;).forEach(el =&gt; {
+      el.setAttribute(&quot;fill&quot;, sets[el.dataset.t].has(+el.dataset.j) ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+    });
+    svg.querySelectorAll(&quot;text.b&quot;).forEach(el =&gt; {
+      el.setAttribute(&quot;font-weight&quot;, sets[el.dataset.t].has(+el.dataset.j) ? 800 : 600);
+    });
+  }
+
+  // ---------- K-mers, hash table, prefix/suffix table ----------
+  function compute() {
+    const k = state.k;
+    state.kmers = READS.map(r =&gt; Array.from({ length: r.length - k + 1 }, (_, i) =&gt; r.slice(i, i + k)));
+    const counts = new Map();
+    state.kmers.forEach(list =&gt; list.forEach(s =&gt; counts.set(s, (counts.get(s) || 0) + 1)));
+    state.counts = counts;
+    state.unique = [...counts.keys()];     // order of first appearance along the genome
+  }
+
+  function buildKmers() {
+    const k = state.k;
+    $(&quot;rk-label&quot;).textContent = `The ${k}-mers of each read`;
+    $(&quot;rk&quot;).innerHTML = state.kmers.map((list, i) =&gt;
+      `&lt;div class=&quot;rk&quot;&gt;&lt;div class=&quot;rl&quot;&gt;Read ${i + 1}&lt;/div&gt;&lt;div class=&quot;chips&quot;&gt;` +
+      list.map(s =&gt; `&lt;span class=&quot;chip&quot; tabindex=&quot;0&quot; role=&quot;button&quot; data-k=&quot;${s}&quot;&gt;${colored(s)}&lt;/span&gt;`).join(&quot;&quot;) +
+      `&lt;/div&gt;&lt;/div&gt;`).join(&quot;&quot;);
+  }
+
+  function buildTables() {
+    const k = state.k, counts = state.counts;
+    const rows = [...counts].sort((a, b) =&gt; b[1] - a[1] || (a[0] &lt; b[0] ? -1 : 1));
+    const max = rows[0][1];
+    $(&quot;hash-body&quot;).innerHTML = rows.map(([s, n]) =&gt;
+      `&lt;tr tabindex=&quot;0&quot; data-k=&quot;${s}&quot;&gt;&lt;td class=&quot;km&quot;&gt;${colored(s)}&lt;/td&gt;` +
+      `&lt;td class=&quot;ct&quot;&gt;&lt;span class=&quot;bar&quot; style=&quot;width:${Math.max(6, Math.round(n / max * 56))}px&quot;&gt;&lt;/span&gt;${n}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;);
+
+    $(&quot;ps-body&quot;).innerHTML = state.unique.map(s =&gt;
+      `&lt;tr tabindex=&quot;0&quot; data-k=&quot;${s}&quot;&gt;&lt;td class=&quot;km&quot;&gt;${colored(s)}&lt;/td&gt;` +
+      `&lt;td class=&quot;km&quot;&gt;${colored(s.slice(0, k - 1))}&lt;/td&gt;&lt;td class=&quot;km&quot;&gt;${colored(s.slice(1))}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;);
+    $(&quot;ps-note&quot;).textContent = `The first and last ${k - 1} bases of each unique ${k}-mer, listed in the order they appear along the genome.`;
+
+    const total = READS.length * (READ_LEN - k + 1), unique = rows.length, shared = rows.filter(r =&gt; r[1] &gt; 1).length;
+    $(&quot;big&quot;).textContent = `${unique} unique`;
+    $(&quot;sub&quot;).textContent = `${unique === 1 ? &quot;k-mer&quot; : &quot;k-mers&quot;} out of ${total} in total across ${READS.length} reads · ${shared} seen more than once`;
+  }
+
+  // ---------- Highlighting ----------
+  const active = () =&gt; state.hover ?? state.pinned;
+
+  function paint() {
+    const hl = active();
+    paintDiagram(hl);
+    document.querySelectorAll(&quot;.chip&quot;).forEach(el =&gt; el.classList.toggle(&quot;hit&quot;, el.dataset.k === hl));
+    document.querySelectorAll(&quot;#hash-body tr&quot;).forEach(tr =&gt; tr.classList.toggle(&quot;hit&quot;, tr.dataset.k === hl));
+    const prefix = hl ? hl.slice(0, -1) : null, suffix = hl ? hl.slice(1) : null;
+    document.querySelectorAll(&quot;#ps-body tr&quot;).forEach(tr =&gt; {
+      const s = tr.dataset.k;
+      tr.classList.toggle(&quot;hit&quot;, s === hl);
+      // a k-mer follows another when its prefix equals the other&#x27;s suffix, and precedes it in the opposite case
+      tr.classList.toggle(&quot;link&quot;, !!hl &amp;&amp; s !== hl &amp;&amp; (s.slice(0, -1) === suffix || s.slice(1) === prefix));
+    });
+  }
+
+  function scrollRowIntoView(tbody, s) {
+    const tr = tbody.querySelector(`tr[data-k=&quot;${s}&quot;]`);
+    if (!tr) return;
+    const wrap = tbody.closest(&quot;.t-wrap&quot;), head = wrap.querySelector(&quot;thead&quot;).offsetHeight;
+    const top = tr.offsetTop, bottom = top + tr.offsetHeight;
+    if (top - head &lt; wrap.scrollTop) wrap.scrollTop = top - head;
+    else if (bottom &gt; wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = bottom - wrap.clientHeight;
+  }
+
+  function setHover(s, from) {
+    state.hover = s;
+    paint();
+    if (s) [&quot;hash-body&quot;, &quot;ps-body&quot;].forEach(id =&gt; { if (id !== from) scrollRowIntoView($(id), s); });
+  }
+  function togglePin(s, from) {
+    state.pinned = state.pinned === s ? null : s;
+    paint();
+    if (state.pinned) [&quot;hash-body&quot;, &quot;ps-body&quot;].forEach(id =&gt; { if (id !== from) scrollRowIntoView($(id), s); });
+  }
+
+  // Chips and table rows all behave the same way
+  [[&quot;rk&quot;, &quot;.chip&quot;], [&quot;hash-body&quot;, &quot;tr&quot;], [&quot;ps-body&quot;, &quot;tr&quot;]].forEach(([id, sel]) =&gt; {
+    const root = $(id), from = id;
+    const key = e =&gt; { const el = e.target.closest(sel); return el &amp;&amp; root.contains(el) ? el.dataset.k : null; };
+    root.addEventListener(&quot;pointerover&quot;, e =&gt; { const s = key(e); if (s) setHover(s, from); });
+    root.addEventListener(&quot;pointerleave&quot;, () =&gt; setHover(null, from));
+    root.addEventListener(&quot;focusin&quot;, e =&gt; { const s = key(e); if (s) setHover(s, from); });
+    root.addEventListener(&quot;focusout&quot;, () =&gt; setHover(null, from));
+    root.addEventListener(&quot;click&quot;, e =&gt; { const s = key(e); if (s) togglePin(s, from); });
+    root.addEventListener(&quot;keydown&quot;, e =&gt; {
+      const s = key(e);
+      if (s &amp;&amp; (e.key === &quot;Enter&quot; || e.key === &quot; &quot;)) { e.preventDefault(); togglePin(s, from); }
+    });
+  });
+
+  // ---------- k control ----------
+  const kInput = $(&quot;k&quot;), kOut = $(&quot;k-out&quot;);
+  function setK(k) {
+    state.k = Math.max(MIN_K, Math.min(MAX_K, k));
+    kInput.value = state.k; kOut.textContent = state.k;
+    state.hover = null; state.pinned = null;
+    compute(); buildKmers(); buildTables(); paint();
+  }
+  kInput.addEventListener(&quot;input&quot;, () =&gt; setK(+kInput.value));
+  $(&quot;k-minus&quot;).addEventListener(&quot;click&quot;, () =&gt; setK(state.k - 1));
+  $(&quot;k-plus&quot;).addEventListener(&quot;click&quot;, () =&gt; setK(state.k + 1));
+
+  // ---------- Go ----------
+  buildDiagram();
+  setK(7);
+})();
+&lt;/script&gt;
+&lt;script&gt;
+(function () {
+  function post() {
+    try { parent.postMessage({ type: &quot;rm-embed-height&quot;, height: Math.ceil(document.body.getBoundingClientRect().height) }, &quot;*&quot;); } catch (e) {}
+  }
+  window.addEventListener(&quot;load&quot;, post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  post();
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+        </div>
+
+        <p>Other than being an interesting representation of the data, the prefix and the suffix can be converted to a
+          graph or network data structure — where key information is stored in something called a node, and nodes are
+          connected by shared similarities through edges. The main example of a network is a social network, where
+          people represent nodes, and nodes are connected by friendship.</p>
+
+        <p>Our reads can act as a similar construct, albeit we get a bit more creative with how we think about what the
+          graph can represent, so follow along here: the prefix can act as a key to get the value of the suffix from the
+          stored k-mer. We can look up the attached suffix, and then use this found suffix as the new prefix, continuing
+          in this loop until the graph of the reads is fully realized. Let’s build the graph step by step to show how
+          this looks algorithmically:</p>
+
+        <!-- WIDGET: de_bruijn_graph_build (source: de_bruijn_graph.html) -->
+        <div class="rm-widget embed" id="widget-de_bruijn_graph_build">
+          <iframe title="Interactive: build the De Bruijn graph edge by edge and walk the Eulerian path" loading="lazy" scrolling="no"
+            style="height:900px" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;title&gt;De Bruijn graph&lt;/title&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+&lt;link href=&quot;https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;style&gt;
+  /* Design tokens from The Microbialist style guide */
+  :root {
+    color-scheme: light;
+    --bg: #f6efdf;        /* creamy parchment */
+    --text: #000000;
+    --muted: #5c574c;
+    --line: #e0d8c1;
+    --accent: #2a44ff;    /* royal blue: the edge being added, walked or hovered */
+    --tint: #ece4cf;
+    --font-body: Georgia, &quot;Times New Roman&quot;, serif;
+    --font-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif;
+    --font-mono: ui-monospace, &quot;SF Mono&quot;, Menlo, Consolas, monospace;
+
+    --read: #fffaf0;
+    --read-edge: #bfb391;
+    --ovl: #d3d9ff;
+    --band: rgba(42, 68, 255, .12);
+    --A: #2d7a4f; --C: #a8530f; --G: #6b4c9a; --T: #1f7a7a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-body); font-size: 1.125rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    padding: 1.25rem;
+  }
+  .widget { max-width: 1160px; margin: 0 auto; }
+  .A { color: var(--A); } .C { color: var(--C); } .G { color: var(--G); } .T { color: var(--T); }
+
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .75rem; margin: 0 0 .75rem; }
+  .controls button {
+    font: 500 .9rem/1 var(--font-ui); letter-spacing: .01em;
+    padding: .8rem 1.25rem; border-radius: 2px; cursor: pointer;
+    border: 1px solid var(--text); background: transparent; color: var(--text);
+  }
+  .controls button:hover:not(:disabled) { background: var(--tint); }
+  .controls button.primary { background: var(--text); color: var(--bg); }
+  .controls button.primary:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+  .controls button:disabled { opacity: .35; cursor: default; }
+  .controls button.step { padding: .8rem 1rem; min-width: 2.75rem; font-size: 1rem; }
+  .controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .kctl { display: flex; align-items: center; gap: .6rem; flex: 1 1 280px; max-width: 400px; margin-left: auto; }
+  .kctl label, .plabel { font: 500 .75rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .kctl input[type=&quot;range&quot;] { flex: 1 1 100px; min-width: 80px; accent-color: var(--accent); }
+  .kctl output { font: 600 1rem/1 var(--font-ui); min-width: 2.2rem; }
+  .status { margin: 0 0 1rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); min-height: 1.3em; }
+  .status b { color: var(--text); font-weight: 600; }
+
+  /* Layout: table left (the focus), graph right */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1.25rem; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .panel { border: 1px solid var(--line); border-radius: 2px; }
+  .panel &gt; .head { padding: 1rem 1rem 0; }
+  .plabel { margin: 0 0 .15rem; }
+  .note { margin: 0 0 .8rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); }
+
+  /* Table */
+  .t-wrap { max-height: 600px; overflow: auto; border-top: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    position: sticky; top: 0; background: var(--bg); text-align: left; padding: .55rem .5rem; z-index: 1;
+    font: 500 .7rem/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+    border-bottom: 1px solid var(--line);
+  }
+  thead th:first-child, tbody td:first-child { padding-left: .9rem; width: 3rem; }
+  tbody tr { border-bottom: 1px solid var(--line); cursor: pointer; outline: none; transition: opacity .2s ease; }
+  tbody td { padding: .3rem .5rem; }
+  td.km { font: 700 .9rem/1.4 var(--font-mono); letter-spacing: .08em; white-space: nowrap; }
+  td.st { font: 600 .8rem/1.4 var(--font-ui); color: var(--accent); }
+  tr.pend { opacity: .38; }
+  tr.cur { box-shadow: inset 3px 0 0 var(--text); background: var(--tint); }
+  tr.hit { background: var(--ovl); box-shadow: inset 3px 0 0 var(--accent); opacity: 1; }
+  tbody tr:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+  /* Graph */
+  .g-stage { border-top: 1px solid var(--line); padding: 6px 4px 0; }
+  svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+  svg text { font-family: var(--font-mono); }
+  svg text.ui { font-family: var(--font-ui); }
+  g.edge { cursor: pointer; }
+  g.edge .vis { transition: stroke .15s ease, stroke-width .15s ease, opacity .3s ease; }
+  g.node rect { transition: stroke .15s ease, fill .15s ease; }
+  .seq { border-top: 1px solid var(--line); padding: .9rem 1rem 1rem; }
+  .seq .line { margin: .35rem 0 0; font: 700 1rem/1.6 var(--font-mono); letter-spacing: .08em; word-break: break-all; min-height: 1.6em; }
+  .seq .line .new { background: var(--ovl); box-shadow: 0 0 0 1px var(--accent); }
+  .seq .verdict { margin: .35rem 0 0; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); min-height: 1.5em; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font: 400 .85rem/1.5 var(--font-ui); color: var(--muted); margin: 1rem 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+&lt;/style&gt;
+&lt;style&gt;html,body{margin:0}body{padding:.25rem 0 .5rem !important;overflow:hidden}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div class=&quot;widget&quot;&gt;
+  &lt;div class=&quot;controls&quot;&gt;
+    &lt;button id=&quot;btn-next&quot; class=&quot;primary&quot; type=&quot;button&quot;&gt;Next edge&lt;/button&gt;
+    &lt;button id=&quot;btn-all&quot; type=&quot;button&quot;&gt;Build all&lt;/button&gt;
+    &lt;button id=&quot;btn-reset&quot; type=&quot;button&quot;&gt;Start over&lt;/button&gt;
+    &lt;button id=&quot;btn-euler&quot; type=&quot;button&quot;&gt;Eulerian path&lt;/button&gt;
+    &lt;div class=&quot;kctl&quot;&gt;
+      &lt;label for=&quot;k&quot;&gt;k&lt;/label&gt;
+      &lt;button id=&quot;k-minus&quot; class=&quot;step&quot; type=&quot;button&quot; aria-label=&quot;Decrease k&quot;&gt;&amp;minus;&lt;/button&gt;
+      &lt;input id=&quot;k&quot; type=&quot;range&quot; min=&quot;2&quot; max=&quot;12&quot; value=&quot;7&quot;&gt;
+      &lt;button id=&quot;k-plus&quot; class=&quot;step&quot; type=&quot;button&quot; aria-label=&quot;Increase k&quot;&gt;+&lt;/button&gt;
+      &lt;output id=&quot;k-out&quot; for=&quot;k&quot;&gt;7&lt;/output&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+  &lt;p class=&quot;status&quot; id=&quot;status&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
+
+  &lt;div class=&quot;layout&quot;&gt;
+    &lt;section class=&quot;panel&quot; aria-label=&quot;Prefix and suffix of each unique k-mer&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;
+        &lt;p class=&quot;plabel&quot;&gt;Prefix and suffix&lt;/p&gt;
+        &lt;p class=&quot;note&quot; id=&quot;t-note&quot;&gt;&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;t-wrap&quot; id=&quot;t-wrap&quot;&gt;
+        &lt;table&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th&gt;Step&lt;/th&gt;&lt;th&gt;k-mer&lt;/th&gt;&lt;th&gt;Prefix&lt;/th&gt;&lt;th&gt;Suffix&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody id=&quot;t-body&quot;&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;panel&quot; aria-label=&quot;De Bruijn graph&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;
+        &lt;p class=&quot;plabel&quot; id=&quot;g-label&quot;&gt;De Bruijn graph&lt;/p&gt;
+        &lt;p class=&quot;note&quot; id=&quot;g-note&quot;&gt;&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;g-stage&quot;&gt;&lt;svg id=&quot;graph&quot; role=&quot;img&quot; aria-label=&quot;De Bruijn graph: each node is a prefix or suffix, each arrow is a k-mer&quot;&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;div class=&quot;seq&quot;&gt;
+        &lt;p class=&quot;plabel&quot;&gt;Sequence read off the path&lt;/p&gt;
+        &lt;p class=&quot;line&quot; id=&quot;seq-line&quot;&gt;&lt;/p&gt;
+        &lt;p class=&quot;verdict&quot; id=&quot;seq-verdict&quot;&gt;&lt;/p&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;legend&quot;&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--read);border:1px solid var(--read-edge)&quot;&gt;&lt;/i&gt;Node: a prefix or suffix&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--ovl);border:1px solid var(--accent)&quot;&gt;&lt;/i&gt;Selected k-mer and its two nodes&lt;/span&gt;
+    &lt;span&gt;&lt;i style=&quot;background:var(--tint);border:1px solid var(--text)&quot;&gt;&lt;/i&gt;Table row: the edge just added&lt;/span&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  // ---------- The example: reads taken from a genome ----------
+  const GENOME = &quot;ATGAACTGGAGTCTACGATGAGTGTACGAACGTC&quot;;
+  const READ_LEN = 12;
+  const STARTS = [0, 4, 9, 13, 18, 22];
+  const READS = STARTS.map(s =&gt; GENOME.slice(s, s + READ_LEN));
+  const MIN_K = 2, MAX_K = READ_LEN;
+
+  const $ = id =&gt; document.getElementById(id);
+  const NS = &quot;http://www.w3.org/2000/svg&quot;;
+  const svgEl = (name, attrs = {}, parent) =&gt; {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const colored = s =&gt; s.split(&quot;&quot;).map(b =&gt; `&lt;span class=&quot;${b}&quot;&gt;${b}&lt;/span&gt;`).join(&quot;&quot;);
+  const tspans = s =&gt; s.split(&quot;&quot;).map(b =&gt; `&lt;tspan fill=&quot;var(--${b})&quot;&gt;${b}&lt;/tspan&gt;`).join(&quot;&quot;);
+  const reduce = window.matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;).matches;
+
+  // ---------- State ----------
+  const S = {
+    k: 7, edges: [], byKmer: new Map(), nodes: new Map(), added: 0, last: -1,
+    hover: null, pinned: null, busy: false, timers: [], walkStep: 0, walking: false, current: null, msg: &quot;&quot;
+  };
+  const clearTimers = () =&gt; { S.timers.forEach(clearTimeout); S.timers = []; };
+  const later = (fn, ms) =&gt; { S.timers.push(setTimeout(fn, ms)); };
+
+  // ---------- Build the data for a given k ----------
+  function compute(k) {
+    // Unique k-mers in the order they appear along the genome (used only to lay the nodes out)
+    const order = [], seen = new Set();
+    READS.forEach(r =&gt; { for (let i = 0; i + k &lt;= r.length; i++) { const s = r.slice(i, i + k); if (!seen.has(s)) { seen.add(s); order.push(s); } } });
+    const nodeOrder = [], nseen = new Set();
+    order.forEach(s =&gt; [s.slice(0, -1), s.slice(1)].forEach(n =&gt; { if (!nseen.has(n)) { nseen.add(n); nodeOrder.push(n); } }));
+
+    // The table lists them alphabetically, so its order says nothing about the genome
+    S.edges = [...order].sort().map((s, i) =&gt; ({ i, s, from: s.slice(0, -1), to: s.slice(1), added: false, step: 0 }));
+    S.byKmer = new Map(S.edges.map(e =&gt; [e.s, e]));
+    S.nodeOrder = nodeOrder;
+  }
+
+  // ---------- Layout ----------
+  const VW = 620, PAD = 22, ROW = 72, PILL_H = 24;
+  function layout() {
+    const k = S.k, n = S.nodeOrder.length;
+    const pillW = (k - 1) * 7.6 + 16, hw = pillW / 2, hh = PILL_H / 2;
+    S.nodes = new Map();
+    let VH;
+    if (n &lt;= 8) {
+      VH = 340;
+      const R = 120;
+      S.nodeOrder.forEach((id, i) =&gt; {
+        const a = -Math.PI / 2 + i * 2 * Math.PI / n;
+        S.nodes.set(id, { id, idx: i, x: VW / 2 + R * 1.5 * Math.cos(a), y: VH / 2 + R * Math.sin(a), hw, hh, shown: false });
+      });
+    } else {
+      const gap = 40;
+      const cols = Math.max(1, Math.floor((VW - 2 * PAD + gap) / (pillW + gap)));
+      const rows = Math.ceil(n / cols);
+      const total = cols * pillW + (cols - 1) * gap, ox = (VW - total) / 2 + hw;
+      VH = rows * ROW + 20;
+      S.nodeOrder.forEach((id, i) =&gt; {
+        const row = Math.floor(i / cols);
+        let c = i % cols; if (row % 2) c = cols - 1 - c;       // serpentine, so neighbours stay adjacent
+        S.nodes.set(id, { id, idx: i, x: ox + c * (pillW + gap), y: 34 + row * ROW, hw, hh, shown: false });
+      });
+    }
+    S.VH = VH;
+  }
+
+  // ---------- Geometry of an edge ----------
+  function clip(node, tx, ty) {
+    const dx = tx - node.x, dy = ty - node.y;
+    const s = Math.min(dx ? (node.hw + 3) / Math.abs(dx) : Infinity, dy ? (node.hh + 3) / Math.abs(dy) : Infinity);
+    return { x: node.x + dx * s, y: node.y + dy * s };
+  }
+  function geometry(e) {
+    const a = S.nodes.get(e.from), b = S.nodes.get(e.to);
+    if (a === b) {                                              // a loop back to the same node
+      const x0 = a.x - 9, x1 = a.x + 9, y = a.y - a.hh - 3;
+      return { d: `M${x0},${y} C${x0 - 16},${y - 34} ${x1 + 16},${y - 34} ${x1},${y}`, mid: { x: a.x, y: y - 26 } };
+    }
+    const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
+    const circle = S.nodeOrder.length &lt;= 8;
+        const hasReverse = S.edges.some(o =&gt; o.from === e.to &amp;&amp; o.to === e.from);
+    const straight = !circle &amp;&amp; Math.abs(a.idx - b.idx) === 1 &amp;&amp; !hasReverse;
+    const off = straight ? 0 : Math.min(dist * 0.28, 70);
+    const cx = (a.x + b.x) / 2 - dy / dist * off, cy = (a.y + b.y) / 2 + dx / dist * off;
+    const p0 = clip(a, cx, cy), p1 = clip(b, cx, cy);
+    return { d: `M${p0.x},${p0.y} Q${cx},${cy} ${p1.x},${p1.y}`, mid: { x: .25 * p0.x + .5 * cx + .25 * p1.x, y: .25 * p0.y + .5 * cy + .25 * p1.y } };
+  }
+
+  // ---------- Build the SVG (everything starts hidden) ----------
+  let layers = {};
+  function buildGraph() {
+    const svg = $(&quot;graph&quot;);
+    svg.innerHTML = &quot;&quot;;
+    svg.setAttribute(&quot;viewBox&quot;, `0 0 ${VW} ${S.VH}`);
+    const defs = svgEl(&quot;defs&quot;, {}, svg);
+    [[&quot;arrow-m&quot;, &quot;var(--muted)&quot;], [&quot;arrow-a&quot;, &quot;var(--accent)&quot;]].forEach(([id, fill]) =&gt; {
+      const m = svgEl(&quot;marker&quot;, { id, viewBox: &quot;0 0 10 10&quot;, refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: &quot;auto&quot; }, defs);
+      svgEl(&quot;path&quot;, { d: &quot;M0,0 L10,5 L0,10 z&quot;, fill }, m);
+    });
+    layers.hint = svgEl(&quot;text&quot;, { class: &quot;ui&quot;, x: VW / 2, y: S.VH / 2, &quot;text-anchor&quot;: &quot;middle&quot;, &quot;font-size&quot;: 13, fill: &quot;var(--muted)&quot; }, svg);
+    layers.hint.textContent = &quot;Each k-mer becomes an arrow from its prefix to its suffix.&quot;;
+    layers.edges = svgEl(&quot;g&quot;, {}, svg);
+    layers.nodes = svgEl(&quot;g&quot;, {}, svg);
+    layers.badges = svgEl(&quot;g&quot;, { &quot;pointer-events&quot;: &quot;none&quot; }, svg);
+    layers.label = svgEl(&quot;g&quot;, { &quot;pointer-events&quot;: &quot;none&quot; }, svg);
+
+    S.edges.forEach(e =&gt; {
+      const geo = geometry(e); e.geo = geo;
+      const g = svgEl(&quot;g&quot;, { class: &quot;edge&quot;, opacity: 0, &quot;pointer-events&quot;: &quot;none&quot;, tabindex: -1 }, layers.edges);
+      e.vis = svgEl(&quot;path&quot;, { class: &quot;vis&quot;, d: geo.d, fill: &quot;none&quot;, stroke: &quot;var(--muted)&quot;, &quot;stroke-width&quot;: 1.4, &quot;marker-end&quot;: &quot;url(#arrow-m)&quot; }, g);
+      svgEl(&quot;path&quot;, { d: geo.d, fill: &quot;none&quot;, stroke: &quot;transparent&quot;, &quot;stroke-width&quot;: 14 }, g);
+      e.g = g;
+      g.addEventListener(&quot;pointerenter&quot;, () =&gt; setHover(e.s, &quot;graph&quot;));
+      g.addEventListener(&quot;pointerleave&quot;, () =&gt; setHover(null, &quot;graph&quot;));
+      g.addEventListener(&quot;click&quot;, () =&gt; togglePin(e.s, &quot;graph&quot;));
+    });
+
+    S.nodes.forEach(nd =&gt; {
+      const g = svgEl(&quot;g&quot;, { class: &quot;node&quot;, opacity: 0, transform: `translate(${nd.x},${nd.y})`, &quot;pointer-events&quot;: &quot;none&quot; }, layers.nodes);
+      nd.rect = svgEl(&quot;rect&quot;, { x: -nd.hw, y: -nd.hh, width: nd.hw * 2, height: nd.hh * 2, rx: 3, fill: &quot;var(--read)&quot;, stroke: &quot;var(--read-edge)&quot; }, g);
+      const t = svgEl(&quot;text&quot;, { y: 4.5, &quot;text-anchor&quot;: &quot;middle&quot;, &quot;font-size&quot;: 12.5, &quot;font-weight&quot;: 700, &quot;letter-spacing&quot;: &quot;.06em&quot; }, g);
+      t.innerHTML = tspans(nd.id);
+      nd.g = g;
+    });
+  }
+
+  function showNode(id) {
+    const nd = S.nodes.get(id);
+    if (nd.shown) return;
+    nd.shown = true;
+    nd.g.style.transition = reduce ? &quot;none&quot; : &quot;opacity .3s ease&quot;;
+    nd.g.setAttribute(&quot;opacity&quot;, 1);
+  }
+
+  function showEdge(e, animate) {
+    e.added = true;
+    showNode(e.from); showNode(e.to);
+    e.g.setAttribute(&quot;pointer-events&quot;, &quot;all&quot;);
+    e.g.setAttribute(&quot;tabindex&quot;, 0);
+    e.g.setAttribute(&quot;role&quot;, &quot;img&quot;);
+    e.g.setAttribute(&quot;aria-label&quot;, `Edge ${e.s}: from ${e.from} to ${e.to}`);
+    if (animate &amp;&amp; !reduce) {
+      const len = e.vis.getTotalLength();
+      e.vis.style.transition = &quot;none&quot;;
+      e.vis.style.strokeDasharray = len; e.vis.style.strokeDashoffset = len;
+      e.g.style.transition = &quot;none&quot;; e.g.setAttribute(&quot;opacity&quot;, 1);
+      e.vis.getBoundingClientRect();                                  // force a reflow
+      e.vis.style.transition = &quot;stroke-dashoffset .4s ease, stroke .15s ease, stroke-width .15s ease&quot;;
+      e.vis.style.strokeDashoffset = 0;
+      later(() =&gt; { e.vis.style.strokeDasharray = &quot;&quot;; e.vis.style.strokeDashoffset = &quot;&quot;; }, 450);
+    } else e.g.setAttribute(&quot;opacity&quot;, 1);
+  }
+
+  // ---------- Table ----------
+  function buildTable() {
+    $(&quot;t-body&quot;).innerHTML = S.edges.map(e =&gt;
+      `&lt;tr tabindex=&quot;0&quot; class=&quot;pend&quot; data-k=&quot;${e.s}&quot;&gt;&lt;td class=&quot;st&quot;&gt;&lt;/td&gt;&lt;td class=&quot;km&quot;&gt;${colored(e.s)}&lt;/td&gt;` +
+      `&lt;td class=&quot;km&quot;&gt;${colored(e.from)}&lt;/td&gt;&lt;td class=&quot;km&quot;&gt;${colored(e.to)}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;);
+    $(&quot;t-note&quot;).textContent = `${S.edges.length} unique ${S.k}-mers, listed alphabetically so the order says nothing about the genome. Each becomes an arrow from its prefix to its suffix.`;
+  }
+
+  function scrollRowIntoView(s) {
+    const tr = $(&quot;t-body&quot;).querySelector(`tr[data-k=&quot;${s}&quot;]`);
+    if (!tr) return;
+    const wrap = $(&quot;t-wrap&quot;), head = wrap.querySelector(&quot;thead&quot;).offsetHeight;
+    const top = tr.offsetTop, bottom = top + tr.offsetHeight;
+    if (top - head &lt; wrap.scrollTop) wrap.scrollTop = top - head;
+    else if (bottom &gt; wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = bottom - wrap.clientHeight;
+  }
+
+  // ---------- Painting ----------
+  const active = () =&gt; S.hover ?? S.pinned;
+
+  function paint() {
+    const hl = active() &amp;&amp; S.byKmer.get(active());
+    const hlOn = hl &amp;&amp; hl.added;
+
+    // table rows
+    $(&quot;t-body&quot;).querySelectorAll(&quot;tr&quot;).forEach(tr =&gt; {
+      const e = S.byKmer.get(tr.dataset.k);
+      tr.classList.toggle(&quot;pend&quot;, !e.added);
+      tr.classList.toggle(&quot;cur&quot;, e.i === S.last &amp;&amp; !(hl &amp;&amp; hl === e));
+      tr.classList.toggle(&quot;hit&quot;, !!hl &amp;&amp; hl === e);
+      tr.firstChild.textContent = e.step || &quot;&quot;;
+    });
+
+    // edges
+    S.edges.forEach(e =&gt; {
+      if (!e.added) return;
+      const on = (hlOn &amp;&amp; hl === e) || e.i === S.last || e.step &gt; 0;
+      e.vis.setAttribute(&quot;stroke&quot;, on ? &quot;var(--accent)&quot; : &quot;var(--muted)&quot;);
+      e.vis.setAttribute(&quot;stroke-width&quot;, on ? 2.4 : 1.4);
+      e.vis.setAttribute(&quot;marker-end&quot;, on ? &quot;url(#arrow-a)&quot; : &quot;url(#arrow-m)&quot;);
+    });
+
+    // nodes
+    S.nodes.forEach(nd =&gt; {
+      if (!nd.shown) return;
+      const onEdge = hlOn &amp;&amp; (hl.from === nd.id || hl.to === nd.id);
+      const cur = S.current === nd.id;
+      nd.rect.setAttribute(&quot;fill&quot;, onEdge ? &quot;var(--ovl)&quot; : &quot;var(--read)&quot;);
+      nd.rect.setAttribute(&quot;stroke&quot;, onEdge || cur ? &quot;var(--accent)&quot; : &quot;var(--read-edge)&quot;);
+      nd.rect.setAttribute(&quot;stroke-width&quot;, onEdge || cur ? 2 : 1);
+    });
+
+    // numbers on walked edges, and a label on the selected edge
+    layers.badges.innerHTML = &quot;&quot;;
+    S.edges.forEach(e =&gt; {
+      if (!e.step) return;
+      const a = S.nodes.get(e.from), b = S.nodes.get(e.to);
+      const vertical = Math.abs(b.x - a.x) &lt; Math.abs(b.y - a.y);
+      const x = e.geo.mid.x + (vertical ? 15 : 0), y = e.geo.mid.y - (vertical ? 0 : 14);   // sit beside the arrow, not on it
+      svgEl(&quot;circle&quot;, { cx: x, cy: y, r: 9, fill: &quot;var(--accent)&quot; }, layers.badges);
+      const t = svgEl(&quot;text&quot;, { class: &quot;ui&quot;, x, y: y + 3.5, &quot;text-anchor&quot;: &quot;middle&quot;, &quot;font-size&quot;: 10, &quot;font-weight&quot;: 600, fill: &quot;var(--bg)&quot; }, layers.badges);
+      t.textContent = e.step;
+    });
+    layers.label.innerHTML = &quot;&quot;;
+    if (hlOn) {
+      const { x, y } = hl.geo.mid, w = hl.s.length * 7.6 + 16;
+      const ly = y - 22 &lt; 8 ? y + 22 : y - 22;
+      svgEl(&quot;rect&quot;, { x: x - w / 2, y: ly - 11, width: w, height: 22, rx: 3, fill: &quot;var(--read)&quot;, stroke: &quot;var(--accent)&quot;, &quot;stroke-width&quot;: 1.5 }, layers.label);
+      const t = svgEl(&quot;text&quot;, { x, y: ly + 4.5, &quot;text-anchor&quot;: &quot;middle&quot;, &quot;font-size&quot;: 12.5, &quot;font-weight&quot;: 700, &quot;letter-spacing&quot;: &quot;.06em&quot; }, layers.label);
+      t.innerHTML = tspans(hl.s);
+    }
+    layers.hint.style.display = S.added ? &quot;none&quot; : &quot;&quot;;
+  }
+
+  // ---------- Status and buttons ----------
+  function shownNodes() { let n = 0; S.nodes.forEach(nd =&gt; { if (nd.shown) n++; }); return n; }
+  function updateStatus() {
+    const stats = `${S.added} of ${S.edges.length} edges · ${shownNodes()} of ${S.nodes.size} nodes`;
+    $(&quot;status&quot;).innerHTML = S.msg ? `${S.msg} &lt;b&gt;${stats}&lt;/b&gt;` : `&lt;b&gt;${stats}&lt;/b&gt;`;
+    $(&quot;g-note&quot;).textContent = `Nodes are the ${S.k - 1}-mers. Arrows are the ${S.k}-mers.`;
+    const done = S.added === S.edges.length;
+    $(&quot;btn-next&quot;).disabled = S.busy || done;
+    $(&quot;btn-all&quot;).disabled = S.busy || done;
+    $(&quot;btn-euler&quot;).disabled = S.busy;
+    $(&quot;g-label&quot;).textContent = `De Bruijn graph · k = ${S.k}`;
+  }
+  function refresh() { paint(); updateStatus(); }
+
+  // ---------- Building the graph ----------
+  function addNext(animate = true) {
+    if (S.added &gt;= S.edges.length) return false;
+    const e = S.edges[S.added++];
+    S.last = e.i;
+    showEdge(e, animate);
+    return true;
+  }
+
+  function next() {
+    if (S.busy) return;
+    S.msg = &quot;&quot;;
+    if (addNext()) scrollRowIntoView(S.edges[S.last].s);
+    refresh();
+  }
+
+  function buildAll() {
+    if (S.busy) return;
+    S.busy = true; S.msg = &quot;&quot;;
+    const step = () =&gt; {
+      if (!addNext()) { S.busy = false; S.last = -1; refresh(); return; }
+      scrollRowIntoView(S.edges[S.last].s);
+      refresh();
+      later(step, 260);
+    };
+    step();
+  }
+
+  function finishBuild() {
+    while (S.added &lt; S.edges.length) addNext(false);
+    S.last = -1;
+  }
+
+  // ---------- Eulerian path ----------
+  function eulerian() {
+    const out = new Map(), indeg = new Map(), outdeg = new Map();
+    S.edges.forEach(e =&gt; {
+      if (!out.has(e.from)) out.set(e.from, []);
+      out.get(e.from).push(e);
+      outdeg.set(e.from, (outdeg.get(e.from) || 0) + 1);
+      indeg.set(e.to, (indeg.get(e.to) || 0) + 1);
+    });
+    const starts = [], ends = [];
+    let bad = 0;
+    S.nodes.forEach((_, id) =&gt; {
+      const d = (outdeg.get(id) || 0) - (indeg.get(id) || 0);
+      if (d === 1) starts.push(id); else if (d === -1) ends.push(id); else if (d !== 0) bad++;
+    });
+    if (bad || starts.length &gt; 1 || ends.length &gt; 1 || starts.length !== ends.length) {
+      return { ok: false, reason: `No Eulerian path at k = ${S.k}: the in and out degrees of some nodes don&#x27;t balance, so no single walk can use every arrow once.` };
+    }
+    const start = starts[0] ?? S.nodeOrder.find(id =&gt; out.has(id));
+    const ptr = new Map(), stack = [{ node: start, edge: null }], path = [];
+    while (stack.length) {
+      const top = stack[stack.length - 1], outs = out.get(top.node) || [], p = ptr.get(top.node) || 0;
+      if (p &lt; outs.length) { ptr.set(top.node, p + 1); stack.push({ node: outs[p].to, edge: outs[p] }); }
+      else { stack.pop(); if (top.edge) path.push(top.edge); }
+    }
+    path.reverse();
+    if (path.length !== S.edges.length) {
+      return { ok: false, reason: `No Eulerian path at k = ${S.k}: the graph breaks into separate pieces, so no single walk reaches every arrow.` };
+    }
+    return { ok: true, start, path };
+  }
+
+  function resetWalk() {
+    S.edges.forEach(e =&gt; { e.step = 0; });
+    S.current = null;
+    $(&quot;seq-line&quot;).innerHTML = &quot;&quot;; $(&quot;seq-verdict&quot;).textContent = &quot;&quot;;
+  }
+
+  function runPath() {
+    if (S.busy) return;
+    clearTimers(); S.busy = false;
+    finishBuild();
+    resetWalk();
+    const res = eulerian();
+    if (!res.ok) { S.msg = res.reason; refresh(); return; }
+
+    S.busy = true; S.msg = &quot;Walking the Eulerian path, using each arrow once.&quot;;
+    let seq = res.start;
+    S.current = res.start;
+    const show = fresh =&gt; {
+      $(&quot;seq-line&quot;).innerHTML = colored(seq.slice(0, seq.length - fresh)) +
+        (fresh ? `&lt;span class=&quot;new ${seq[seq.length - 1]}&quot;&gt;${seq[seq.length - 1]}&lt;/span&gt;` : &quot;&quot;);
+    };
+    show(0); refresh();
+    res.path.forEach((e, j) =&gt; {
+      later(() =&gt; {
+        e.step = j + 1; S.current = e.to; seq += e.to[e.to.length - 1];
+        show(1); refresh();
+      }, 450 + j * 330);
+    });
+    later(() =&gt; {
+      S.busy = false; S.current = null;
+      const same = seq === GENOME;
+      show(0);
+      $(&quot;seq-verdict&quot;).textContent = same
+        ? `${seq.length} bases, identical to the genome the reads came from.`
+        : `${seq.length} bases, but not the original genome: repeated k-mers at this k allow more than one path.`;
+      S.msg = &quot;Done.&quot;; refresh();
+    }, 450 + res.path.length * 330);
+  }
+
+  // ---------- Hover and pin (table rows and graph edges act together) ----------
+  function setHover(s, from) {
+    S.hover = s; paint();
+    if (s &amp;&amp; from !== &quot;table&quot;) scrollRowIntoView(s);
+  }
+  function togglePin(s, from) {
+    S.pinned = S.pinned === s ? null : s; paint();
+    if (S.pinned &amp;&amp; from !== &quot;table&quot;) scrollRowIntoView(s);
+  }
+  const body = $(&quot;t-body&quot;);
+  const rowKey = e =&gt; { const tr = e.target.closest(&quot;tr&quot;); return tr ? tr.dataset.k : null; };
+  body.addEventListener(&quot;pointerover&quot;, e =&gt; { const s = rowKey(e); if (s) setHover(s, &quot;table&quot;); });
+  body.addEventListener(&quot;pointerleave&quot;, () =&gt; setHover(null, &quot;table&quot;));
+  body.addEventListener(&quot;focusin&quot;, e =&gt; { const s = rowKey(e); if (s) setHover(s, &quot;table&quot;); });
+  body.addEventListener(&quot;focusout&quot;, () =&gt; setHover(null, &quot;table&quot;));
+  body.addEventListener(&quot;click&quot;, e =&gt; { const s = rowKey(e); if (s) togglePin(s, &quot;table&quot;); });
+  body.addEventListener(&quot;keydown&quot;, e =&gt; {
+    const s = rowKey(e);
+    if (s &amp;&amp; (e.key === &quot;Enter&quot; || e.key === &quot; &quot;)) { e.preventDefault(); togglePin(s, &quot;table&quot;); }
+  });
+
+  // ---------- Setup ----------
+  function setup(k) {
+    clearTimers();
+    S.k = Math.max(MIN_K, Math.min(MAX_K, k));
+    S.added = 0; S.last = -1; S.hover = null; S.pinned = null; S.busy = false; S.msg = &quot;&quot;;
+    $(&quot;k&quot;).value = S.k; $(&quot;k-out&quot;).textContent = S.k;
+    compute(S.k); layout(); buildTable(); buildGraph(); resetWalk(); refresh();
+  }
+
+  $(&quot;btn-next&quot;).addEventListener(&quot;click&quot;, next);
+  $(&quot;btn-all&quot;).addEventListener(&quot;click&quot;, buildAll);
+  $(&quot;btn-reset&quot;).addEventListener(&quot;click&quot;, () =&gt; setup(S.k));
+  $(&quot;btn-euler&quot;).addEventListener(&quot;click&quot;, runPath);
+  $(&quot;k&quot;).addEventListener(&quot;input&quot;, () =&gt; setup(+$(&quot;k&quot;).value));
+  $(&quot;k-minus&quot;).addEventListener(&quot;click&quot;, () =&gt; setup(S.k - 1));
+  $(&quot;k-plus&quot;).addEventListener(&quot;click&quot;, () =&gt; setup(S.k + 1));
+
+  setup(7);
+})();
+&lt;/script&gt;
+&lt;script&gt;
+(function () {
+  function post() {
+    try { parent.postMessage({ type: &quot;rm-embed-height&quot;, height: Math.ceil(document.body.getBoundingClientRect().height) }, &quot;*&quot;); } catch (e) {}
+  }
+  window.addEventListener(&quot;load&quot;, post);
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  post();
+})();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+        </div>
+
+        <p>This graph can be traversed if we start from the node that has nothing that leads into it but has at least
+          one connection leading out of it (the start of the putative genome). The genome is then reconstructed by
+          adding the last nucleotide from the traversed nodes to the running string of the genome! This graph we are
+          traversing is known in the field as the De Bruijn graph, and it is essentially one of the most important data
+          structures in microbial bioinformatics!</p>
+
+        <div class="note">
+          <p><em>Side note: The process of traversing the graph is described as finding the Eulerian path through the
+              graph, where the goal is to visit every single edge in the graph. With SCS, the problem is based on trying
+              to find a Hamiltonian path through the graph, which prioritizes visiting every node in the network and is
+              a famously difficult problem. Look up the Traveling Salesman Problem.</em></p>
+        </div>
+
+        <h2>Conclusions</h2>
+
+        <p>This will conclude Part 1 of the post here. There are definitely way more aspects of this algorithm to delve
+          into, but I believe this is a nice place to take a break and summarize what we just did. We asked the question
+          of how to use reads to assemble genomes we do not have a reference genome for, and discovered that our
+          intuition of how to solve the problem could lead to a nifty solution in the shortest common supersequence
+          problem. While this solution is computationally intractable, switching the focus from reads to the read
+          k-mers offered a creative alternative to process the data and reconstruct the putative genome. Finally, we
+          delved into graph theory to find a Eulerian path through the constructed De Bruijn graph to recreate the
+          genome. Woah!</p>
+
+        <p>The progress we made here is substantial for readers who are learning these concepts. It is my hope that the
+          tools here are useful for discovering the implications that small decisions in algorithms make in genome
+          assembly.</p>
+
+        <p>This article needs a follow-up, however, and I’d love to get your feedback on where to focus the efforts, so
+          I was thinking that you can vote on the next part of this particular series below:</p>
+
+        <ul>
+          <li>Genome Assembly QC</li>
+          <li>How Long Reads Make Genome Assembly Easier</li>
+          <li>How to Distinguish Between Different Genomes in a Metagenomic Sample</li>
+        </ul>
+
+        <p>Looking forward to hearing from you!</p>
+
+        <div class="signoff">
+          <p><em>Continuously dividing,</em></p>
+          <p><em>NL</em></p>
+        </div>
+
+        <section class="follow" aria-labelledby="follow-heading">
+          <h2 id="follow-heading">Follow along</h2>
+          <p>If you enjoyed this, subscribe to The Microbialist for more interactive bioinformatics explainers, including
+            the follow-ups on genome assembly, BWA, BLAST, and more, plus updates on new posts and projects.</p>
+          <iframe src="https://themicrobialist.substack.com/embed" title="Subscribe to The Microbialist" width="480"
+            height="320" frameborder="0" scrolling="no"></iframe>
+        </section>
+      </article>
+    </main>
+
+    <footer>© 2026 Noah Legall. The Microbialist is published on <a href="https://themicrobialist.substack.com/"
+        target="_blank" rel="noopener" style="color:inherit">Substack</a>.</footer>
+  </div>
+
+  <script>
+    // Resize each embedded interactive to fit its content
+    window.addEventListener("message", function (e) {
+      var d = e.data;
+      if (!d || d.type !== "rm-embed-height" || typeof d.height !== "number") return;
+      var frames = document.querySelectorAll(".rm-widget.embed iframe");
+      for (var i = 0; i < frames.length; i++) {
+        if (frames[i].contentWindow === e.source) { frames[i].style.height = Math.max(120, d.height) + "px"; break; }
+      }
+    });
+  </script>
+</body>
+
+</html>
