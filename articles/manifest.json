@@ -1,5 +1,12 @@
 [
   {
+    "file": "free-agents.html",
+    "title": "How to build FREE A.I. Agents using Ollama + LangChain",
+    "summary": "Set up local, unlimited AI agents in Python using Ollama and LangChain without API keys or usage limits.",
+    "tag": "",
+    "date": "2026-11-27"
+  },
+  {
     "file": "genome_assembly.html",
     "title": "Assembling Genomes from Nothing: De Novo Assembly and De Bruijn Graphs",
     "summary": "How do you reconstruct a genome with no reference? Explore overlapping reads, superstrings, k-mers and De Bruijn graphs in this guide to de novo genome assembly.",
