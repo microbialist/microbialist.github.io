@@ -889,7 +889,7 @@
               why genome assembly of short reads is sped up using this approach.</em></p>
         </div>
 
-        <h2>Overlapping Nature of Reads</h2>
+        <h2>Overlapping Nature of Reads and Supersequences</h2>
 
         <p>Let’s quickly recall why we have sequence reads in the first place: reads are semi-random fragmented pieces
           of the whole genome. Their fragmented nature is a byproduct of how sequencing technologies/modalities are
@@ -1374,26 +1374,12 @@
           a solution here naturally - specifically, the reads have a level of overlap! But why is this something to
           exploit?</p>
 
-        <h2>Superstrings</h2>
+        <p>Given the problem statement, the only thing we can do is exploit the overlapping nature of the reads. If
+          a read has an overlap, then we know the suffix of one read will match the prefix of another read.
+          Therefore, if we can connect the overlaps altogether, then we can recreate the original genome!</p>
 
-        <p>Let’s pull back and look at an example that’s a bit more manageable. Let’s say a friend has a sentence
-          written down that is hidden to us. The information the friend gives us is overlapping substrings of the
-          original sentence. A substring is a computer science term to describe a part of a regular string, which is a
-          list of alphanumeric characters. Easily put, it’s the smaller sections of a sentence. Given these substrings,
-          intuitively, how can we reconstruct the sentence?</p>
-
-        <p>Given the problem statement, the only thing we can do is exploit the overlapping nature of the substrings. If
-          a string has an overlap, then we know the suffix of one substring will match the prefix of another substring.
-          Therefore, if we can connect the overlaps altogether, then we can recreate the original sentence! Let’s model
-          this here:</p>
-
-        <!-- INTERACTIVE PLACEHOLDER: overlap, sentence recreation example -->
-        <div class="rm-widget placeholder" id="widget-overlap_sentence_example">
-          <div class="stage"><span>Interactive coming soon: overlap and sentence recreation example</span></div>
-        </div>
-
-        <p>What we just did was the creation of a superstring, working backwards to create a string from the smaller
-          fragments of substrings, also known as the shortest common supersequence (SCS) problem. While it seems like
+        <p>Working backwards to create a string from the smaller
+          fragments of substrings is commonly known as the shortest common supersequence (SCS) problem. While it seems like
           this is a useful way to approach our genome assembly problem, we don’t use this particular algorithm to
           reconstruct genomes — it’s purely an algorithm to get us thinking about how to approach the stitching of reads
           together. But why exactly?</p>
