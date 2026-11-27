@@ -1,5 +1,12 @@
 [
   {
+    "file": "biotech-interview.html",
+    "title": "How to land a biotech interview",
+    "summary": "Practical career advice on transitioning from academia to biotech and industry roles, tailoring resumes, prioritizing application quality, and building a portfolio.",
+    "tag": "",
+    "date": "2026-11-27"
+  },
+  {
     "file": "free-agents.html",
     "title": "How to build FREE A.I. Agents using Ollama + LangChain",
     "summary": "Set up local, unlimited AI agents in Python using Ollama and LangChain without API keys or usage limits.",
