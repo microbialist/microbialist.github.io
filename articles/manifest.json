@@ -1,17 +1,24 @@
 [
   {
+    "file": "lactobacillaceaeai.html",
+    "title": "How to look up any lactobacillus with AI, and get an answer you can check",
+    "summary": "Ask LactobacillaceaeAI about any Lactobacillaceae species: current name, fermentation type, type strain and genome, with a source for every answer. Compared with Claude Opus 5.5 and Google AI mode.",
+    "tag": "Interactive · AI agent",
+    "date": "2026-11-30"
+  },
+  {
     "file": "biotech-interview.html",
     "title": "How to land a biotech interview",
     "summary": "Practical career advice on transitioning from academia to biotech and industry roles, tailoring resumes, prioritizing application quality, and building a portfolio.",
     "tag": "",
-    "date": "2026-11-27"
+    "date": "2026-11-30"
   },
   {
     "file": "free-agents.html",
     "title": "How to build FREE A.I. Agents using Ollama + LangChain",
     "summary": "Set up local, unlimited AI agents in Python using Ollama and LangChain without API keys or usage limits.",
     "tag": "",
-    "date": "2026-11-27"
+    "date": "2026-11-30"
   },
   {
     "file": "genome_assembly.html",
